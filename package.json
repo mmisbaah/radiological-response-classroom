@@ -11,14 +11,19 @@
     "build:sw": "node scripts/build-sw.mjs",
     "check:build": "node scripts/build-register.mjs --check && node scripts/build-sw.mjs --check",
     "review": "node scripts/review.mjs",
-    "test": "npm run test:unit && npm run test:audit && npm run test:mobile",
+    "test": "npm run test:unit && npm run test:worker && npm run test:audit && npm run test:mobile",
     "test:unit": "node tests/academy.cjs",
     "test:audit": "python3 tests/audit.py",
-    "test:mobile": "playwright test --config tests/playwright.config.cjs --trace off"
+    "test:mobile": "playwright test --config tests/playwright.config.cjs --trace off",
+    "stage": "node scripts/stage.mjs",
+    "deploy": "npm run check:build && npm run stage && wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply epr-classroom --remote",
+    "test:worker": "node tests/worker.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
-    "jsdom": "26.1.0"
+    "jsdom": "26.1.0",
+    "wrangler": "4.169.0"
   },
   "engines": {
     "node": ">=20"

@@ -230,6 +230,19 @@ header button[aria-current] { background: var(--accent); color: var(--accent-ink
 .header-tools { display: flex; align-items: center; gap: .35rem; }
 header nav { display: flex; gap: .35rem; flex-wrap: wrap; }
 .menu-toggle { display: none; }
+/* Account links added by the hosting Worker when signed in. */
+header nav .nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: .62rem .9rem;
+  border: 1px solid var(--header-btn-edge);
+  border-radius: .6rem;
+  background: var(--header-btn);
+  color: var(--header-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+header nav .nav-form { margin: 0; display: flex; }
 .theme-toggle { white-space: nowrap; }
 
 @media (max-width: 600px) {
@@ -253,7 +266,8 @@ header nav { display: flex; gap: .35rem; flex-wrap: wrap; }
     box-shadow: 0 8px 18px rgb(0 0 0 / 25%);
   }
   header.menu-open nav { display: flex; }
-  header nav button { text-align: left; }
+  header nav button, header nav .nav-link { text-align: left; min-height: 44px; padding: .45rem .65rem; }
+  header nav .nav-form button { width: 100%; }
 }
 
 /* ---------- Layout ---------- */

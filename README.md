@@ -18,9 +18,31 @@ python3 -m http.server 8765
 
 Then open http://127.0.0.1:8765/. After one visit the classroom works offline, and it can be installed as an app from the browser menu.
 
-## GitHub Pages
+## Hosting and sign-in
 
-Settings → Pages → Deploy from a branch → choose the branch and **/ (root)**. All URLs are relative and every screen uses a `#` route, so the site also works under a project subpath. `.nojekyll` stops Jekyll from touching the files.
+The classroom is published at **https://epr-classroom.mellowpilot.com** by a Cloudflare Worker (`worker/`) that requires a sign-in before serving any file.
+
+- **Accounts** are stored in the D1 database `epr-classroom`. Passwords are PBKDF2-SHA256 hashes, and sessions are signed `__Host-` cookies that last 30 days.
+- **People** are added by an administrator at `/admin`. Each new account gets a temporary password, shown once, and the person chooses their own at first sign-in. Resetting a password, changing a role or disabling an account signs that person out everywhere.
+- **Sign-in attempts** are rate-limited: 10 per minute per address and username.
+- **The first administrator** is created through a one-time setup link (`/setup?token=…`, using the `SETUP_TOKEN` secret). The link stops working once any account exists.
+- **Signing out** removes the offline copy from that browser. Learner progress stays in the browser's local storage on that device.
+
+To deploy (needs Cloudflare credentials for the account):
+
+```sh
+npm run deploy
+```
+
+That checks the generated files are current, embeds the static app in the Worker (`scripts/stage.mjs`, which writes `worker/assets.generated.js`) and runs `wrangler deploy`. To apply database migrations:
+
+```sh
+npm run db:migrate
+```
+
+To run the Worker locally with a local database, create `.dev.vars` with `SESSION_SECRET` and `SETUP_TOKEN`, then run `npx wrangler dev --local`.
+
+The app itself stays static and runs on any HTTP server, but only the Worker adds the sign-in.
 
 ## Layout
 
@@ -42,7 +64,10 @@ Settings → Pages → Deploy from a branch → choose the branch and **/ (root)
 | `img/` | Lesson photos and app icons |
 | `sw.js`, `manifest.webmanifest` | Offline cache and install metadata |
 | `scripts/` | Register build, service-worker build, review CLI, local server |
-| `tests/` | Structural tests (jsdom), register audit (Python), phone tests (Playwright) |
+| `worker/` | Cloudflare Worker: sign-in, sessions, account admin, serving the embedded app |
+| `migrations/` | D1 schema for accounts |
+| `wrangler.toml` | Worker, domain, database and rate-limit configuration |
+| `tests/` | Structural tests (jsdom), Worker tests (Node + SQLite), register audit (Python), phone tests (Playwright) |
 
 Routes all live under `#academy/…` except the header sections (`#practice`, `#terms`, `#toolkit`, `#refs`) and `#review`. Links saved from the earlier build (`#lesson/…`, `#presentation/…`, `#course/…`, `#mission-board`) redirect to their new addresses.
 
@@ -90,13 +115,14 @@ npm install
 npm test
 ```
 
-`npm test` runs three suites:
+`npm test` runs four suites:
 
 - `tests/academy.cjs`: the real ES modules in jsdom. Every route renders, legacy data migrates and malformed fields are dropped, progress round-trips through JSON and Markdown, scores add up, search results are categorised, unsafe strings are escaped, clocks stop when you leave their screen, and the generated files and offline cache list are current.
+- `tests/worker.test.mjs`: the sign-in Worker against the real migration (Node's SQLite stands in for D1). It covers setup, the gate, forged cookies, generic sign-in errors, cross-site form refusal, rate limiting, forced password change, admin-only screens, session revocation, last-admin protection and security headers.
 - `tests/audit.py`: an independent check of the master register's anchors, routes and flags.
 - `tests/mobile.spec.cjs`: Playwright at phone size, served over HTTP. It covers touch placement, Thaana input, search, progress export and import across browsers, the offline service worker, dark mode, legacy migration and the sign-off screen, and fails on any console error or sideways scroll.
 
-The first time, install the browser with `npx playwright install chromium`. GitHub Actions (`.github/workflows/ci.yml`) runs the build check and all three suites on every push and pull request.
+The first time, install the browser with `npx playwright install chromium`. GitHub Actions (`.github/workflows/ci.yml`) runs the build check and all four suites on every push and pull request.
 
 ## Privacy and storage
 
