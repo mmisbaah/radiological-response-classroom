@@ -5,7 +5,7 @@
 // fresh cache and old ones are removed on activation.
 
 // BUILD:START
-const VERSION = "991c9500e0bf";
+const VERSION = "a7a0ad972a18";
 const PRECACHE = [
   "./",
   "css/classroom.css",
@@ -70,18 +70,27 @@ self.addEventListener("activate", event => {
   })());
 });
 
+// Sign-in and account pages are never cached or served from the cache.
+const NEVER_CACHE = /^(login|logout|setup|account|admin|auth)(\/|$)/;
+
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  const relative = url.pathname.slice(new URL(self.registration.scope).pathname.length);
+  if (NEVER_CACHE.test(relative)) return;
 
+  // Page loads go to the network first, so a signed-out or expired session
+  // reaches the sign-in page. Offline, the cached classroom opens instead.
   if (request.mode === "navigate") {
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE);
-      const cached = await cache.match(scopeUrl("index.html"));
-      if (cached) return cached;
-      return fetch(request);
+      try {
+        return await fetch(request);
+      } catch {
+        const cached = await (await caches.open(CACHE)).match(scopeUrl("index.html"));
+        return cached ?? Response.error();
+      }
     })());
     return;
   }
@@ -92,8 +101,9 @@ self.addEventListener("fetch", event => {
     if (cached) return cached;
     const response = await fetch(request);
     // Cache anything from this site fetched on demand (the source register,
-    // the master register for reviewers) for later offline use.
-    if (response.ok && response.type === "basic") cache.put(request, response.clone());
+    // the master register for reviewers) for later offline use. Only real
+    // files: a sign-in redirect or error is never stored.
+    if (response.ok && response.type === "basic" && !response.redirected) cache.put(request, response.clone());
     return response;
   })());
 });
