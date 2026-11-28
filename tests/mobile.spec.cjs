@@ -1,0 +1,179 @@
+// Phone-sized browser tests: real touch input, the offline service worker,
+// lazy loading, theme, migration and the review screen.
+const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+
+const phone = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true };
+test.use(phone);
+
+// Fail any test that logs a console error or throws.
+const consoleErrors = new Map();
+test.beforeEach(async ({ page }, info) => {
+  const errors = [];
+  consoleErrors.set(info.testId, errors);
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+});
+test.afterEach(async ({}, info) => {
+  expect(consoleErrors.get(info.testId), "console errors").toEqual([]);
+});
+
+const noHorizontalOverflow = async page =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+test("first load: modules only, no source register, single-row header, no overflow", async ({ page }) => {
+  const requests = [];
+  page.on("request", request => requests.push(new URL(request.url()).pathname));
+  await page.goto("./");
+  await expect(page.locator(".launch-hero h1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start from zero" })).toBeVisible();
+  expect(requests.some(p => p.endsWith("/src/main.js"))).toBe(true);
+  expect(requests.some(p => p.includes("source-register"))).toBe(false);
+
+  const header = await page.locator("header").boundingBox();
+  expect(header.height).toBeLessThan(80);
+  await expect(page.locator("#main-nav")).toBeHidden();
+  await page.getByRole("button", { name: "Menu" }).tap();
+  await expect(page.locator("#main-nav")).toBeVisible();
+  await page.locator("#main-nav").getByRole("button", { name: "Glossary" }).tap();
+  await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
+  await expect(page.locator("#main-nav")).toBeHidden();
+  expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)).toBe("none");
+
+  for (const route of ["", "#academy/atoms/1", "#academy/slides/4/3", "#practice/0/2", "#toolkit/criteria/0", "#academy/game/site"]) {
+    await page.goto("./" + route);
+    await page.waitForSelector("#main > *");
+    await noHorizontalOverflow(page);
+  }
+
+  await page.goto("./#academy/search");
+  await expect(page.locator("#academy-results")).toBeVisible();
+  expect(requests.some(p => p.endsWith("/data/source-register.js"))).toBe(true);
+});
+
+test("touch placement, Thaana, search and portable MERIDIA", async ({ page, browser }) => {
+  await page.goto("./#academy/monitoring/0");
+  await expect(page.getByRole("heading", { name: "Readiness check" })).toBeVisible();
+  await page.getByText("Open Reference Index", { exact: true }).tap();
+  await page.locator("#academy-query").fill("5.69");
+  await expect(page.locator("mark").first()).toHaveText("5.69");
+  await expect(page.getByText("IAEA Official Reference", { exact: true }).first()).toBeVisible();
+
+  await page.goto("./#academy/game/site");
+  await page.locator('[data-site-pick="0"]').tap();
+  await page.locator('[data-site-drop="West yard"]').tap();
+  await expect(page.locator('[data-site-place="0"]')).toHaveValue("West yard");
+
+  await page.goto("./#academy/game/press");
+  const dv = page.locator('[data-academy-output="press-dhivehi"]');
+  await dv.fill("ދިވެހި");
+  await expect(dv).toHaveAttribute("dir", "rtl");
+  await page.getByRole("button", { name: "Thaana input" }).tap();
+  await expect(page.locator('[data-academy-output="press-initial"]')).toHaveAttribute("dir", "rtl");
+
+  await page.goto("./#academy/game/meridia");
+  await page.locator("#solo-role").selectOption("Medical / Reception Lead");
+  for (let i = 0; i < 5; i++) await page.locator('[data-academy-output="meridia-0-reason-' + i + '"]').fill("ދިވެހި · Evidence and uncertainty " + i);
+  await page.getByText("Commit decision", { exact: true }).tap();
+  await page.getByText("Receive next inject", { exact: true }).tap();
+  await expect(page.getByText("Carry-over issue", { exact: true })).toBeVisible();
+
+  await page.goto("./#academy/progress");
+  for (const format of ["JSON", "Markdown"]) {
+    const download = page.waitForEvent("download");
+    await page.getByText("Export " + format, { exact: true }).tap();
+    const file = await (await download).path();
+    const other = await browser.newContext(phone);
+    try {
+      const restored = await other.newPage();
+      await restored.goto("./#academy/progress");
+      await restored.locator("#academy-import").setInputFiles({
+        name: format === "JSON" ? "progress.json" : "progress.md", mimeType: "text/plain", buffer: fs.readFileSync(file)
+      });
+      await expect(restored.locator("#academy-status")).toHaveText("Progress imported.");
+      await restored.goto("./#academy/game/meridia");
+      await expect(restored.locator("#solo-role")).toHaveValue("Medical / Reception Lead");
+      await expect(restored.getByText("Carry-over issue", { exact: true })).toBeVisible();
+      await restored.getByText("Decision log", { exact: true }).tap();
+      await expect(restored.getByText(/ދިވެހި · Evidence and uncertainty 0/)).toBeVisible();
+      expect(await restored.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    } finally {
+      await other.close();
+    }
+  }
+});
+
+test("service worker caches the classroom so it works offline", async ({ page, context }) => {
+  await page.goto("./");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  // Wait until the precache and the background copy of the source register exist.
+  await expect.poll(async () => page.evaluate(async () => {
+    const names = await caches.keys();
+    for (const name of names) {
+      const cache = await caches.open(name);
+      if (await cache.match(new URL("data/source-register.js", location.href).href)) return true;
+    }
+    return false;
+  }), { timeout: 30000 }).toBe(true);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(".launch-hero h1")).toBeVisible();
+  await page.goto("./#academy/slides/2/5");
+  await expect(page.locator("[data-deck]")).toBeVisible();
+  await page.goto("./#academy/search");
+  await page.locator("#academy-query").fill("OIL");
+  await expect(page.locator(".result-badge").first()).toBeVisible();
+  await page.goto("./#academy/lesson/1/0");
+  await expect(page.locator(".panel").first()).toBeVisible();
+  await context.setOffline(false);
+});
+
+test("dark mode follows the system and the toggle persists", async ({ browser }) => {
+  const context = await browser.newContext({ ...phone, colorScheme: "dark" });
+  const page = await context.newPage();
+  await page.goto("./");
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(await background()).toBe("rgb(12, 26, 33)");
+  await page.getByRole("button", { name: "Switch to light mode" }).tap();
+  expect(await background()).toBe("rgb(238, 243, 244)");
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
+  expect(await background()).toBe("rgb(238, 243, 244)");
+  await context.close();
+});
+
+test("data saved by the earlier build is migrated on first load", async ({ page }) => {
+  await page.goto("./");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("radiological-classroom-v1", JSON.stringify({ board: { "0-facts": "Old board note" }, done: { 0: true }, positions: { 3: "bad" } }));
+  });
+  // A full reload, so the store reads the legacy key as it would on first load.
+  await page.evaluate(() => history.replaceState(null, "", "#practice/0/1"));
+  await page.reload();
+  await expect(page.locator('[data-note="0-facts"]')).toHaveValue("Old board note");
+  const stored = await page.evaluate(() => ({
+    legacy: localStorage.getItem("radiological-classroom-v1"),
+    current: JSON.parse(localStorage.getItem("radiological-academy-v1"))
+  }));
+  expect(stored.legacy).toBeNull();
+  expect(stored.current.classroom.done).toEqual({ 0: true });
+  expect(stored.current.classroom.positions).toEqual({});
+});
+
+test("SME sign-off records a decision and exports the updated register", async ({ page }) => {
+  await page.goto("./#review/d1-goals");
+  await expect(page.getByRole("heading", { name: "SME sign-off" })).toBeVisible();
+  await page.locator("#review-name").fill("Test Reviewer");
+  const first = page.locator(".review-item").first();
+  await first.locator('[data-review-flag="explanationVerified"]').check();
+  await expect(page.locator("#review-summary")).toContainText("1decisions not yet exported");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download updated register (JSON)" }).tap();
+  const register = JSON.parse(fs.readFileSync(await (await download).path(), "utf8"));
+  const reviewed = register.decks.flatMap(d => d.slides).filter(s => s.reviewedBy === "Test Reviewer");
+  expect(reviewed.length).toBe(1);
+  expect(reviewed[0].explanationVerified).toBe(true);
+  await noHorizontalOverflow(page);
+});

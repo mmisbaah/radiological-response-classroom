@@ -1,43 +1,103 @@
 # Radiological Response Classroom
 
-A static multi-file classroom. Open index.html directly or serve the repository root over HTTP. No backend, sign-in, or ChatGPT hosting is required. Progress stays in your browser; use **Progress and notes** to export it before moving to another browser or URL.
+A static, offline-capable classroom for radiological emergency preparedness and response, built around an IAEA workshop. It has a guided path (Foundations → Workshop → Applied), the ten original workshop lessons with slide decks, decision simulations, a solo MERIDIA capstone and a facilitated MERIDIA tabletop.
 
-## Run locally
+There is no build step for the app and no backend. The browser loads `index.html`, which loads native ES modules from `src/`. Progress stays in the learner's browser; **Progress and notes** exports it.
 
-From the repository root, run:
+## Run it
 
-```sh
-python -m http.server 8765 --bind 127.0.0.1
-```
-
-Open http://127.0.0.1:8765/.
-
-## Source layout
-
-- **index.html** loads the classroom.
-- **classroom.css** holds the responsive styles.
-- **JavaScript files** holds the slide viewer, learning paths, workshop curriculum, simulations, readiness checks and application startup.
-- **source-register.js** holds the browser-ready source index.
-- **Source coverage register files** holds the review register and verification status for each source page.
-- **Test files** holds app regression checks and a Playwright mobile workflow.
-
-## Checks
+ES modules and the offline cache need the page served over HTTP, so opening `index.html` straight from disk will only show instructions. From the repository root, run either:
 
 ```sh
-node academy.cjs
-python audit.py
+npm start
 ```
-
-To run the mobile workflow where Playwright is available:
 
 ```sh
-npm install --no-save @playwright/test
-npx playwright install chromium
-npx playwright test mobile.spec.cjs
+python3 -m http.server 8765
 ```
+
+Then open http://127.0.0.1:8765/. After one visit the classroom works offline, and it can be installed as an app from the browser menu.
 
 ## GitHub Pages
 
-Use Settings → Pages → Deploy from a branch. Select the publishing branch and **/ (root)**. The repository uses relative URLs for application assets and hash routes for lessons, so it also runs under a project site subpath.
+Settings → Pages → Deploy from a branch → choose the branch and **/ (root)**. All URLs are relative and every screen uses a `#` route, so the site also works under a project subpath. `.nojekyll` stops Jekyll from touching the files.
 
-The register distinguishes indexed pages, links to related instruction, and verified instructional coverage. Pending flags require source review before they are cleared.
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `index.html` | Page shell, header, theme bootstrap, one `<script type="module">` |
+| `css/classroom.css` | All styles. Colours are tokens with light and dark themes |
+| `src/main.js` | Entry point: starts the app, registers the service worker |
+| `src/app.js` | Document-level event wiring, header menu, theme toggle |
+| `src/router.js` | Hash router, per-view timers, redirects for retired routes, lazy-register helper |
+| `src/store.js` | The single `localStorage` store, validation, legacy migration, export/import |
+| `src/register.js` | Loads the source register on demand with `import()` |
+| `src/review-core.js` | Verification rules shared by the sign-off screen and the CLI |
+| `src/views/*.js` | Screens: home, guided-path missions, workshop lessons and slides, simulations, tabletop, reference toolkit, search, review |
+| `data/*.js` | Course content as readable ES modules (lessons, slides, toolkit, glossary, simulations, tabletop) |
+| `data/source-coverage-register.json` | **Master** source register: one record per workshop slide (651 pages) |
+| `data/source-register.js`, `data/decks.js` | Generated from the master. Do not edit |
+| `docs/source-coverage-register.md` | Generated audit table |
+| `img/` | Lesson photos and app icons |
+| `sw.js`, `manifest.webmanifest` | Offline cache and install metadata |
+| `scripts/` | Register build, service-worker build, review CLI, local server |
+| `tests/` | Structural tests (jsdom), register audit (Python), phone tests (Playwright) |
+
+Routes all live under `#academy/…` except the header sections (`#practice`, `#terms`, `#toolkit`, `#refs`) and `#review`. Links saved from the earlier build (`#lesson/…`, `#presentation/…`, `#course/…`, `#mission-board`) redirect to their new addresses.
+
+## Editing the source register
+
+`data/source-coverage-register.json` is the single source of truth. After changing it:
+
+```sh
+npm run build
+```
+
+That regenerates the lazily loaded browser register, the Markdown audit table and the service worker's cache list and version. CI fails if any of them is out of date.
+
+## Content sign-off (SME review)
+
+None of the 651 slide records is fully verified yet. Reviewers can work through them in the app or from the command line.
+
+**In the app:** open `#review` (also linked from **Mission map → Source verification**). Choose a presentation and a status filter, open the source record and teaching section for each page, and tick what you checked against the original slide or IAEA publication: explanation, visual or worked example, practice task, and visual review. Notes and your name are saved with each decision in your browser. When you're done, use **Download updated register (JSON)** or **Download review decisions**.
+
+**Merging the work:**
+
+```sh
+node scripts/review.mjs apply review-decisions.json
+```
+
+`apply` also accepts a downloaded register. It validates the file, merges it into the master and regenerates every derived file. Two more commands help plan the work:
+
+```sh
+node scripts/review.mjs status
+```
+
+```sh
+node scripts/review.mjs pending d2-monitoring
+```
+
+A page counts as verified only when all three checks are ticked and no visual review is pending.
+
+## Tests
+
+```sh
+npm install
+```
+
+```sh
+npm test
+```
+
+`npm test` runs three suites:
+
+- `tests/academy.cjs`: the real ES modules in jsdom. Every route renders, legacy data migrates and malformed fields are dropped, progress round-trips through JSON and Markdown, scores add up, search results are categorised, unsafe strings are escaped, clocks stop when you leave their screen, and the generated files and offline cache list are current.
+- `tests/audit.py`: an independent check of the master register's anchors, routes and flags.
+- `tests/mobile.spec.cjs`: Playwright at phone size, served over HTTP. It covers touch placement, Thaana input, search, progress export and import across browsers, the offline service worker, dark mode, legacy migration and the sign-off screen, and fails on any console error or sideways scroll.
+
+The first time, install the browser with `npx playwright install chromium`. GitHub Actions (`.github/workflows/ci.yml`) runs the build check and all three suites on every push and pull request.
+
+## Privacy and storage
+
+Everything is saved under one browser key, `radiological-academy-v1`. Data from the earlier two-app build (`radiological-classroom-v1`) is checked by the same validator as imported files, merged once, and then removed. Progress never leaves the device unless the learner exports it.

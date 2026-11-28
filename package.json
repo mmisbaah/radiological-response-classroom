@@ -1,0 +1,26 @@
+{
+  "name": "radiological-response-classroom",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Static, offline-capable classroom for radiological emergency preparedness and response.",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "build": "npm run build:register && npm run build:sw",
+    "build:register": "node scripts/build-register.mjs",
+    "build:sw": "node scripts/build-sw.mjs",
+    "check:build": "node scripts/build-register.mjs --check && node scripts/build-sw.mjs --check",
+    "review": "node scripts/review.mjs",
+    "test": "npm run test:unit && npm run test:audit && npm run test:mobile",
+    "test:unit": "node tests/academy.cjs",
+    "test:audit": "python3 tests/audit.py",
+    "test:mobile": "playwright test --config tests/playwright.config.cjs --trace off"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "jsdom": "26.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

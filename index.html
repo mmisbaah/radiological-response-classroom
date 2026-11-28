@@ -1,13 +1,53 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Radiological Response Classroom</title><meta name="description" content="A beginner's course on radiological emergency preparedness and response, with a MERIDIA tabletop exercise.">
-<link rel="stylesheet" href="./classroom.css"></head>
-<body><noscript>This classroom needs JavaScript to display lessons and exercises.</noscript><a class="skip" href="#main">Skip to content</a><header><div class="shell"><strong>Radiological Response Classroom</strong><nav aria-label="Main navigation"><button data-go="home">Course</button><button data-go="practice">Tabletop</button><button data-go="terms">Glossary</button><button data-go="toolkit">Reference toolkit</button></nav></div></header><main class="shell" id="main" tabindex="-1"></main><footer class="shell"><small>Workshop study aid. In an actual incident, follow approved plans, incident command and qualified radiological advice.</small></footer>
-<script defer src="./classroom.js"></script>
-<script defer src="./source-register.js"></script>
-<script defer src="./academy.js"></script>
-<script defer src="./curriculum.js"></script>
-<script defer src="./workshop.js"></script>
-<script defer src="./games.js"></script>
-<script defer src="./v11.js"></script>
-<script defer src="./start.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Radiological Response Classroom</title>
+  <meta name="description" content="A beginner's course on radiological emergency preparedness and response, with a MERIDIA tabletop exercise.">
+  <meta name="theme-color" content="#102b38">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
+  <link rel="stylesheet" href="css/classroom.css">
+  <script>
+    // Apply a saved theme before the first paint so the page never flashes.
+    try {
+      var saved = JSON.parse(localStorage.getItem("radiological-academy-v1") || "null");
+      var theme = saved && saved.prefs && saved.prefs.theme;
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch (error) {}
+  </script>
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <noscript><p class="file-warning">This classroom needs JavaScript to display lessons and exercises.</p></noscript>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="shell">
+      <span class="brand"><span class="brand-full">Radiological Response Classroom</span><span class="brand-short">Radiological Classroom</span></span>
+      <div class="header-tools">
+        <nav id="main-nav" aria-label="Main navigation">
+          <button data-go="home">Course</button>
+          <button data-go="practice">Tabletop</button>
+          <button data-go="terms">Glossary</button>
+          <button data-go="toolkit">Reference toolkit</button>
+        </nav>
+        <button class="theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to dark mode"><span class="theme-icon" aria-hidden="true">☾</span> <span class="theme-label">Dark mode</span></button>
+        <button class="menu-toggle" data-menu-toggle aria-expanded="false" aria-controls="main-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+  <main class="shell" id="main" tabindex="-1"></main>
+  <footer class="shell"><small>Workshop study aid. In an actual incident, follow approved plans, incident command and qualified radiological advice.</small></footer>
+  <script>
+    // ES modules and the offline cache only work when the page is served over HTTP(S).
+    if (location.protocol === "file:") {
+      document.getElementById("main").innerHTML = '<div class="file-warning"><strong>Open this classroom through a web address.</strong>' +
+        '<p>Browsers block JavaScript modules on pages opened straight from a file. From the folder that holds index.html, run ' +
+        '<code>python3 -m http.server 8765</code> (or <code>npm start</code>) and open <code>http://127.0.0.1:8765/</code>. ' +
+        'Once opened that way, the classroom also works offline.</p></div>';
+    }
+  </script>
+</body>
+</html>
