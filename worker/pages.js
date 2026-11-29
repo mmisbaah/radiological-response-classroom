@@ -97,7 +97,9 @@ export function accountPage({ user, error = "", info = "" }) {
     '<p class="hint">At least 10 characters. A short sentence is easy to remember and hard to guess.</p>' +
     '<label for="confirm">Confirm new password</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="200">' +
     '<button type="submit">Save password</button></form></section>' +
-    (forced ? "" : '<p><a href="/">Back to the classroom</a></p>') + "</div>", { user: forced ? null : user });
+    (forced ? "" : '<section class="card"><h2>Signed in somewhere else?</h2><p class="muted">Sign out on every device, for example after using a shared or lost computer.</p>' +
+      '<form method="post" action="/account"><input type="hidden" name="action" value="signout-all"><button type="submit" class="secondary">Sign out everywhere</button></form></section>' +
+      '<p><a href="/">Back to the classroom</a></p>') + "</div>", { user: forced ? null : user });
 }
 
 const when = iso => (iso ? esc(iso.slice(0, 16).replace("T", " ")) + " UTC" : "Never");

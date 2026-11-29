@@ -26,5 +26,12 @@ name = "LOGIN_LIMITER"
 namespace_id = "1022202611"
 simple = { limit = 10, period = 60 }
 
+# Looser cap per address alone, against password spraying across usernames.
+# A whole class may sign in from one shared address, so this stays generous.
+[[ratelimits]]
+name = "LOGIN_IP_LIMITER"
+namespace_id = "1022202612"
+simple = { limit = 60, period = 60 }
+
 [observability]
 enabled = true

@@ -327,7 +327,7 @@ localStorage.setItem(LEGACY, JSON.stringify({
     assert.equal(store.academy.outputs["deck-" + id + "-" + q.id], String(q.a));
     assert.equal(main.querySelector("#deck-reef .reef-text").textContent, q.why);
     assert.ok(main.querySelector(".sl-fb.ok"));
-    assert.ok(main.querySelector("#deck-score").textContent.startsWith("1 /"));
+    assert.ok(main.querySelector(".deck-score").textContent.startsWith("1 /"));
     assert.equal(store.academy.outputs["deck-pos-" + id], String(n));
   });
 
@@ -359,6 +359,15 @@ localStorage.setItem(LEGACY, JSON.stringify({
     assert.ok(main.querySelector(".session-deck.pres"), "full screen fills the window");
     click(main.querySelector("[data-deck-fs]"));
     assert.ok(!main.querySelector(".session-deck.pres"));
+    click(main.querySelector("[data-deck-fs]"));
+    click(main.querySelector("[data-deck-auto]"));
+    await go("academy/" + id + "/0");
+    await go("academy/" + id + "/slides/" + n);
+    assert.ok(!main.querySelector(".session-deck.pres"), "leaving the deck leaves full screen");
+    assert.equal(main.querySelector("[data-deck-auto]").getAttribute("aria-pressed"), "false", "and stops auto-play");
+    await go("academy/" + id + "/slides/" + (slides.length - 1));
+    assert.equal(main.querySelector("[data-deck-auto]").getAttribute("aria-pressed"), "false");
+    await go("academy/" + id + "/slides/" + n);
 
     click(main.querySelector("[data-deck-presenter]"));
     assert.ok(main.querySelector(".pv .sp-notes .inotes"), "speaker notes");

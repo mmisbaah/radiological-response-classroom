@@ -11,7 +11,7 @@ import {
 } from "./auth.js";
 import {
   USERNAME, ROLES, normalizeUsername, cleanDisplayName, passwordRecord, countUsers, countActiveAdmins,
-  findByUsername, findById, listUsers, createUser, setPassword, setDisabled, setRole, deleteUser, touchLogin
+  findByUsername, findById, listUsers, createUser, setPassword, setDisabled, setRole, deleteUser, touchLogin, endSessions
 } from "./users.js";
 import { embeddedAssets } from "./assets.js";
 import { esc, AUTH_CSS, LOGOUT_JS, loginPage, setupPage, accountPage, adminPage, messagePage, signedOutPage } from "./pages.js";
@@ -29,7 +29,8 @@ const BASE_HEADERS = {
   "X-Frame-Options": "DENY",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
   "Strict-Transport-Security": "max-age=31536000",
-  "Cross-Origin-Opener-Policy": "same-origin"
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin"
 };
 const AUTH_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
@@ -49,7 +50,8 @@ const text = (body, status, headers = {}) => new Response(body, { status, header
 // Only same-site relative paths, never back into the sign-in flow.
 export function safeNext(value) {
   const next = String(value ?? "");
-  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\") || next.length > 500) return "/";
+  // Browsers strip tabs and newlines from URLs and treat "\\" like "/", so "/\t/evil.example" would become "//evil.example".
+  if (!next.startsWith("/") || next.length > 500 || /[\u0000-\u0020\u007f\\]/.test(next) || next.startsWith("//")) return "/";
   if (/^\/(login|logout|setup)(\/|\?|$)/.test(next)) return "/";
   return next;
 }
@@ -65,10 +67,33 @@ function sameOrigin(request, url) {
   return request.headers.get("Sec-Fetch-Site") === "same-origin";
 }
 
+// Reads at most MAX_FORM_BYTES whether or not the client declared a length
+// (chunked and some HTTP/2-3 bodies arrive without Content-Length).
+async function cappedBody(request) {
+  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_FORM_BYTES) throw Object.assign(Error("Form too large"), { status: 413 });
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_FORM_BYTES) { await reader.cancel(); throw Object.assign(Error("Form too large"), { status: 413 }); }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { bytes.set(c, at); at += c.byteLength; }
+  return new TextDecoder().decode(bytes);
+}
+
 async function readForm(request) {
-  const length = Number(request.headers.get("Content-Length") ?? 0);
-  if (length > MAX_FORM_BYTES) throw Object.assign(Error("Form too large"), { status: 413 });
-  const form = await request.formData();
+  const body = await cappedBody(request);
+  const type = request.headers.get("Content-Type") ?? "";
+  const form = type.startsWith("multipart/form-data")
+    ? await new Response(body, { headers: { "Content-Type": type } }).formData()
+    : new URLSearchParams(body);
   const get = name => {
     const value = form.get(name);
     return typeof value === "string" ? value : "";
@@ -78,9 +103,9 @@ async function readForm(request) {
 
 const clientIp = request => request.headers.get("CF-Connecting-IP") ?? "unknown";
 
-async function rateLimited(env, key) {
-  if (!env.LOGIN_LIMITER?.limit) return false;
-  const { success } = await env.LOGIN_LIMITER.limit({ key });
+async function rateLimited(env, key, limiter = env.LOGIN_LIMITER) {
+  if (!limiter?.limit) return false;
+  const { success } = await limiter.limit({ key });
   return !success;
 }
 
@@ -97,7 +122,27 @@ async function currentUser(request, env) {
   if (!session) return null;
   const user = await findById(env.DB, session.userId);
   if (!user || user.disabled || user.session_version !== session.version) return null;
+  accountCache.set(user.id, { version: user.session_version, ready: !user.must_change_password, at: Date.now() });
   return user;
+}
+
+// Files (scripts, data, images) also need a live account, not just a signed
+// cookie, so a disabled account or a reset password stops file access too.
+// A short per-isolate cache keeps this to one D1 read per account every 30 s.
+const ACCOUNT_TTL = 30_000;
+const accountCache = new Map();
+export const forgetAccounts = () => accountCache.clear();
+async function activeSession(request, env) {
+  const session = await sessionFrom(request, env);
+  if (!session) return null;
+  const hit = accountCache.get(session.userId);
+  // A temporary-password session may only reach the account page until a new password is chosen.
+  // Older cookie than the cached version: refused. Newer one (a fresh sign-in after a reset elsewhere): re-check D1.
+  if (hit && Date.now() - hit.at < ACCOUNT_TTL && session.version <= hit.version) return hit.version === session.version && hit.ready ? session : null;
+  const user = await findById(env.DB, session.userId);
+  if (!user || user.disabled) { accountCache.delete(session.userId); return null; }
+  accountCache.set(user.id, { version: user.session_version, ready: !user.must_change_password, at: Date.now() });
+  return user.session_version === session.version && !user.must_change_password ? session : null;
 }
 
 async function startSession(env, user, location) {
@@ -165,7 +210,8 @@ async function login(request, env, url) {
   const username = normalizeUsername(form.get("username")).slice(0, 32);
   const password = form.get("password").slice(0, 200);
   const next = safeNext(form.get("next"));
-  if (await rateLimited(env, "login:" + clientIp(request) + ":" + username)) {
+  // Per address and username, plus a looser per-address cap (a classroom shares one address) against password spraying.
+  if (await rateLimited(env, "login:" + clientIp(request) + ":" + username) || await rateLimited(env, "ip:" + clientIp(request), env.LOGIN_IP_LIMITER)) {
     return html(loginPage({ error: "Too many sign-in attempts. Wait a minute and try again.", next, username }), 429, { "Retry-After": "60" });
   }
   const user = username ? await findByUsername(env.DB, username) : null;
@@ -210,6 +256,11 @@ async function account(request, env, url, user) {
   if (!sameOrigin(request, url)) return text("Forbidden", 403);
   if (await rateLimited(env, "account:" + user.id)) return html(accountPage({ user, error: "Too many attempts. Wait a minute and try again." }), 429);
   const form = await readForm(request);
+  if (form.get("action") === "signout-all") {
+    await endSessions(env.DB, user.id);
+    accountCache.delete(user.id);
+    return html(signedOutPage(), 200, { "Set-Cookie": clearedCookie() });
+  }
   const fail = error => html(accountPage({ user, error }), 400);
   if (!(await verifyPassword(form.get("current"), passwordRecord(user)))) return fail("The current password is not correct.");
   const password = form.get("password");
@@ -244,6 +295,7 @@ async function admin(request, env, url, user) {
 
   const target = await findById(env.DB, Number(form.get("id")));
   if (!target) return render({ error: "That account no longer exists." }, 404);
+  accountCache.delete(target.id);
   const isSelf = target.id === user.id;
   const lastAdmin = target.role === "admin" && !target.disabled && (await countActiveAdmins(env.DB)) <= 1;
 
@@ -321,7 +373,7 @@ export async function handle(request, env) {
   }
 
   // Scripts, styles, data and images: a valid signed session is enough.
-  if (!(await sessionFrom(request, env))) return text("Sign in required.", 401);
+  if (!(await activeSession(request, env))) return text("Sign in required.", 401);
   return serveApp(request, env, null);
 }
 

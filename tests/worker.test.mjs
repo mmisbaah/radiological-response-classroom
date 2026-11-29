@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 // Embed the current classroom files first; the Worker imports them.
 execFileSync(process.execPath, [join(root, "scripts/stage.mjs")], { stdio: "ignore" });
-const { default: worker, safeNext, accountLinks } = await import("../worker/index.js");
+const { default: worker, safeNext, accountLinks, forgetAccounts } = await import("../worker/index.js");
 const auth = await import("../worker/auth.js");
 
 let passed = 0;
@@ -52,7 +52,7 @@ function limiter(limit) {
 
 const ORIGIN = "https://epr-classroom.mellowpilot.com";
 const SETUP_TOKEN = "setup-" + auth.randomToken(24);
-const env = { DB: d1(), SESSION_SECRET: auth.randomToken(32), SETUP_TOKEN, LOGIN_LIMITER: limiter(10) };
+const env = { DB: d1(), SESSION_SECRET: auth.randomToken(32), SETUP_TOKEN, LOGIN_LIMITER: limiter(10), LOGIN_IP_LIMITER: limiter(60) };
 
 async function call(path, { method = "GET", cookie, form, headers = {}, navigate = method === "GET" } = {}) {
   const h = new Headers(headers);
@@ -61,7 +61,9 @@ async function call(path, { method = "GET", cookie, form, headers = {}, navigate
   if (form) {
     if (!h.has("Origin") && !headers.noOrigin) h.set("Origin", ORIGIN);
     h.set("Content-Type", "application/x-www-form-urlencoded");
+    if (!headers.noLength) h.set("Content-Length", String(new TextEncoder().encode(new URLSearchParams(form).toString()).length));
   }
+  h.delete("noLength");
   h.delete("noOrigin");
   const response = await worker.fetch(new Request(ORIGIN + path, { method, headers: h, body: form ? new URLSearchParams(form).toString() : undefined }), env);
   const body = response.status === 204 || response.status === 303 ? "" : await response.text();
@@ -112,7 +114,7 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
     assert.ok(auth.passwordProblem("my name is learner1", { username: "learner1" }));
     assert.equal(auth.passwordProblem("a perfectly fine sentence"), null);
     assert.equal(safeNext("/#academy/atoms/1"), "/#academy/atoms/1");
-    for (const bad of ["https://evil.example", "//evil.example", "/\\evil", "/logout", "/login?next=/x", "javascript:alert(1)"]) assert.equal(safeNext(bad), "/");
+    for (const bad of ["https://evil.example", "//evil.example", "/\\evil", "/logout", "/login?next=/x", "javascript:alert(1)", "/\t/evil.example", "/\n/evil.example", "/\r\n/evil.example", "/ /evil.example", "/x\\evil"]) assert.equal(safeNext(bad), "/", JSON.stringify(bad));
   });
 
   console.log("First-run setup");
@@ -240,6 +242,7 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
     assert.equal(first.headers.get("Location"), "/account");
     const blocked = await call("/", { cookie: first.token });
     assert.equal(blocked.headers.get("Location"), "/account");
+    assert.equal((await call("/src/main.js", { cookie: first.token, navigate: false })).status, 401, "no classroom files before choosing a password");
     const mismatch = await post("/account", { current: tempPassword, password: "my own good password", confirm: "different" }, first.token);
     assert.equal(mismatch.status, 400);
     const saved = await post("/account", { current: tempPassword, password: "my own good password", confirm: "my own good password" }, first.token);
@@ -269,6 +272,44 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
     assert.equal((await post("/login", { username: "learner1", password: newTemp })).status, 401);
     await post("/admin", { action: "enable", id }, adminToken);
     assert.equal((await post("/login", { username: "learner1", password: newTemp })).status, 303);
+  });
+
+  await test("a disabled account or reset password also loses access to classroom files", async () => {
+    const id = env.DB.raw.prepare("SELECT id FROM users WHERE username = 'learner1'").get().id;
+    env.DB.raw.prepare("UPDATE users SET must_change_password = 0 WHERE id = ?").run(id);
+    const reset = await post("/admin", { action: "reset", id }, adminToken);
+    const temp = reset.body.match(/<p class="secret">([^<]+)<\/p>/)[1];
+    env.DB.raw.prepare("UPDATE users SET must_change_password = 0 WHERE id = ?").run(id);
+    const login = await post("/login", { username: "learner1", password: temp });
+    assert.equal((await call("/src/main.js", { cookie: login.token, navigate: false })).status, 200);
+    await post("/admin", { action: "disable", id }, adminToken);
+    assert.equal((await call("/src/main.js", { cookie: login.token, navigate: false })).status, 401, "disabled: files refused");
+    await post("/admin", { action: "enable", id }, adminToken);
+    forgetAccounts();
+    assert.equal((await call("/src/main.js", { cookie: login.token, navigate: false })).status, 401, "enabling does not revive the old session");
+  });
+
+  await test("sign out everywhere ends every session for that account", async () => {
+    const id = env.DB.raw.prepare("SELECT id FROM users WHERE username = 'learner1'").get().id;
+    const reset = await post("/admin", { action: "reset", id }, adminToken);
+    const temp = reset.body.match(/<p class="secret">([^<]+)<\/p>/)[1];
+    env.DB.raw.prepare("UPDATE users SET must_change_password = 0 WHERE id = ?").run(id);
+    const a = await post("/login", { username: "learner1", password: temp });
+    const b = await post("/login", { username: "learner1", password: temp });
+    assert.match((await call("/account", { cookie: a.token })).body, /Sign out everywhere/);
+    const out = await post("/account", { action: "signout-all" }, a.token);
+    assert.equal(out.status, 200);
+    assert.match(out.headers.get("Set-Cookie"), /Max-Age=0/);
+    assert.equal((await call("/", { cookie: b.token })).status, 303, "the other device is signed out");
+    assert.equal((await call("/src/main.js", { cookie: b.token, navigate: false })).status, 401);
+  });
+
+  await test("form bodies are capped with or without a declared length, and one address can't spray many usernames", async () => {
+    assert.equal((await post("/login", { username: "boss", password: "not the password" }, null, { noLength: "1" })).status, 401, "a form without Content-Length is still read");
+    assert.equal((await post("/login", { username: "boss", password: "x".repeat(20000) }, null, { noLength: "1" })).status, 413, "but its size is capped");
+    let last;
+    for (let i = 0; i < 62; i++) last = await post("/login", { username: "user" + i, password: "guess" }, null, { "CF-Connecting-IP": "198.51.100.7" });
+    assert.equal(last.status, 429);
   });
 
   await test("the last administrator can't be removed or demoted, and deletes need confirming", async () => {
