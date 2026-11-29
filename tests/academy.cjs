@@ -305,7 +305,7 @@ localStorage.setItem(LEGACY, JSON.stringify({
     const cards = main.querySelectorAll("[data-presentation]");
     assert.equal(cards.length, modules().length);
     for (const c of cards) assert.equal(c.querySelector(".primary").dataset.route, "academy/" + c.dataset.presentation + "/slides/0");
-    assert.ok(main.querySelector('[data-route="academy/lessons/0"]'), "the original workshop lessons stay linked");
+    assert.equal(main.querySelectorAll("[data-lesson-deck]").length, lessons.length, "the original workshop lessons are listed too");
     assert.equal(document.querySelector('[data-go="presentations"] .count').textContent, String(modules().length));
     const first = modules()[0].id;
     delete store.academy.progress[first];
@@ -413,7 +413,7 @@ localStorage.setItem(LEGACY, JSON.stringify({
       const slides = lessonSlides(i);
       for (let n = 0; n < slides.length; n++) {
         await go("academy/slides/" + i + "/" + n);
-        const deck = main.querySelector("[data-deck]");
+        const deck = main.querySelector('[data-session-deck="lesson-' + i + '"]');
         assert.equal(Number(deck.dataset.slide), n);
         assert.equal(Number(deck.dataset.total), slides.length);
       }

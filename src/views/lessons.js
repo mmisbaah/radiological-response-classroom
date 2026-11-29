@@ -8,7 +8,6 @@ import { sources } from "../../data/sources.js";
 import { main, esc, navButton, pageNav, heading, panel, updateRegion } from "../dom.js";
 import { classroom, save } from "../store.js";
 import { toolLinks, sourceLink, toolkitItem } from "./reference.js";
-import { navigate } from "../router.js";
 
 const toIndex = (value, max) => (/^\d+$/.test(value ?? "") && Number(value) <= max ? Number(value) : 0);
 
@@ -164,48 +163,44 @@ export function lessonSlides(i) {
   ];
 }
 
-const slideGroups = [
-  ["Concepts", ["Overview", "Key concept", "Example", "Interactive"]],
-  ["Practice", ["Work through it", "Application"]],
-  ["Cases", ["Case briefing", "Case evidence", "Case decision", "Case takeaway"]],
-  ["Recap and assessment", ["Recap", "Quiz"]]
-];
+// The legacy lesson slides in the shape the session-deck renderer uses
+// (src/views/slides.js): one "html" slide per lesson slide, with a line from
+// Dr Reef for each kind of slide. Interactive parts keep their own handlers.
+const REEF_BY_KIND = {
+  "Example": "Picture this in your own setting first, then read the Remember box. If the example doesn't fit your organization, say what would.",
+  "Interactive": "Use the visual: choose each part to see how it fits. Ask yourself where your own organization sits in it.",
+  "Work through it": "Answer for yourself before you open the explanation. Saying your answer out loud makes the comparison honest.",
+  "Application": "Open one of the guides to see how this applies in the workshop, then note one thing to check at home.",
+  "Case briefing": "This case is fictional. Read it as the person who has to decide, not as an observer.",
+  "Case evidence": "Separate what is observed from what is assumed before you decide anything.",
+  "Case decision": "Commit to a decision and a reason before you read on. A recorded reason is what makes the decision defensible.",
+  "Case takeaway": "Compare your decision with the takeaway. A different answer with a sound reason is still useful.",
+  "Recap": "These are the lesson's takeaways. Pick one you can use straight away and say who you would tell.",
+  "Quiz": "Three questions to check yourself. A wrong answer here is useful: it shows exactly what to revisit."
+};
+const plain = html => String(html).replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+
+export function lessonDeck(i) {
+  let topic = -1;
+  return lessonSlides(i).map(([title, body, kind], n) => {
+    if (kind === "Key concept") topic++;
+    const reef = kind === "Overview" ? lessons[i][2]
+      : kind === "Key concept" ? lessonExamples[i][topic][1]
+      : REEF_BY_KIND[kind] ?? "";
+    return {
+      k: "html", id: "s" + n, t: title.replace(/<[^>]+>/g, ""), kind,
+      html: presentationVisual(i, kind, n) + body + slideContext(i, kind),
+      r: reef, say: plain(body).slice(0, 600),
+      wide: kind === "Interactive" || kind === "Quiz" || kind === "Overview"
+    };
+  });
+}
+
 
 export function resumeDeck(i) {
   const position = classroom().positions[i];
   const slide = position ?? 0;
   return navButton(slideRoute(i, slide), position === undefined ? "Open presentation" : "Resume presentation · slide " + (slide + 1));
-}
-
-function slideFinder(slides, prefix, slide) {
-  return '<details class="slide-finder"><summary>Find a slide</summary>' + slideGroups.map(([label, kinds]) =>
-    "<h3>" + label + "</h3><ol>" + slides.map(([title, , kind], n) => kinds.includes(kind)
-      ? '<li value="' + (n + 1) + '">' + navButton(prefix + n, title, n === slide) + "</li>" : "").join("") + "</ol>").join("") + "</details>";
-}
-
-export function presentationView(rawDeck, requestedSlide) {
-  const i = toIndex(rawDeck, lessons.length - 1);
-  const slides = lessonSlides(i);
-  const slide = /^\d+$/.test(requestedSlide ?? "") ? Math.min(Number(requestedSlide), slides.length - 1) : 0;
-  const [title, body, kind] = slides[slide];
-  const prefix = slideRoute(i) + "/";
-  const data = classroom();
-  data.positions[i] = slide;
-  data.lastDeck = i;
-  save();
-  const full = document.fullscreenElement || main.classList.contains("present-expanded");
-  main.innerHTML = '<article class="panel presentation" data-deck="' + i + '" data-slide="' + slide + '" data-total="' + slides.length + '" aria-label="Lesson presentation">' +
-    '<div class="presentation-tools">' + pageNav([
-      slide ? navButton(prefix + (slide - 1), "Previous slide") : "<button disabled>Previous slide</button>",
-      slide + 1 < slides.length ? navButton(prefix + (slide + 1), "Next slide") : "<button disabled>Next slide</button>",
-      "<button data-fullscreen>" + (full ? "Exit full screen" : "Full screen") + "</button>",
-      "<output>" + (slide + 1) + " / " + slides.length + "</output>"
-    ], "Presentation controls") + "</div>" +
-    '<p class="eyebrow">Lesson ' + (i + 1) + " · " + kind + " · Slide " + (slide + 1) + " of " + slides.length + "</p>" +
-    '<progress class="progress" max="' + slides.length + '" value="' + (slide + 1) + '" aria-label="Slide progress"></progress><h1>' + title + "</h1>" +
-    presentationVisual(i, kind, slide) + body + slideContext(i, kind) + slideFinder(slides, prefix, slide) +
-    pageNav([navButton(lessonRoute(i), "Back to lesson"), slide === slides.length - 1 && i + 1 < lessons.length ? resumeDeck(i + 1) : ""], "Lesson navigation") +
-    "</article>";
 }
 
 // ---------- Lesson pages and day lists ----------
@@ -249,67 +244,7 @@ export function lessonView(rawLesson, rawStep) {
       ], "Continue lesson"));
 }
 
-// ---------- Full screen and slide navigation ----------
-
-export function leavePresentation() {
-  main.classList.remove("present-expanded");
-  if (document.fullscreenElement === main) document.exitFullscreen?.();
-}
-
-function moveSlide(delta) {
-  const article = main.querySelector("[data-deck]");
-  if (!article) return false;
-  const { deck, slide, total } = article.dataset;
-  const target = Number(slide) + delta;
-  if (target < 0 || target >= Number(total)) return false;
-  navigate(slideRoute(deck, target));
-  return true;
-}
-
-async function toggleFullScreen() {
-  const label = () => (document.fullscreenElement || main.classList.contains("present-expanded") ? "Exit full screen" : "Full screen");
-  if (main.classList.contains("present-expanded")) {
-    main.classList.remove("present-expanded");
-  } else if (document.fullscreenElement) {
-    await document.exitFullscreen();
-  } else {
-    let entered = false;
-    if (main.requestFullscreen) {
-      try { await main.requestFullscreen(); entered = true; } catch { entered = false; }
-    }
-    if (!entered) main.classList.add("present-expanded");
-  }
-  const control = main.querySelector("[data-fullscreen]");
-  if (control) control.textContent = label();
-}
-
 export function bindLessons() {
-  document.addEventListener("keydown", e => {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
-        e.target.closest("input,textarea,select,[contenteditable],summary,[data-question]")) return;
-    if (e.key === "Escape" && main.classList.contains("present-expanded")) { void toggleFullScreen(); return; }
-    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && moveSlide(e.key === "ArrowLeft" ? -1 : 1)) e.preventDefault();
-  });
-
-  let touchStart = null;
-  main.addEventListener("touchstart", e => {
-    touchStart = e.touches.length === 1 && e.target.closest("[data-deck]") && !e.target.closest("button,a,input,textarea,summary,details") ? e.touches[0] : null;
-  }, { passive: true });
-  main.addEventListener("touchend", e => {
-    if (!touchStart) return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStart.clientX;
-    const dy = touch.clientY - touchStart.clientY;
-    touchStart = null;
-    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) moveSlide(dx > 0 ? -1 : 1);
-  }, { passive: true });
-  main.addEventListener("touchcancel", () => { touchStart = null; }, { passive: true });
-
-  document.addEventListener("fullscreenchange", () => {
-    const control = main.querySelector("[data-fullscreen]");
-    if (control) control.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
-  });
-
   document.addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -319,7 +254,6 @@ export function bindLessons() {
       updateRegion(b.closest("#lesson-visual"), lessonVisual(i, choice), '[data-visual-choice="' + choice + '"]');
       return;
     }
-    if (b.hasAttribute("data-fullscreen")) { void toggleFullScreen(); return; }
     if (b.dataset.question !== undefined || b.hasAttribute("data-review-missed")) {
       const area = b.closest("#lesson-assessment");
       if (!area) return;

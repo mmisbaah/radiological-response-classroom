@@ -4,12 +4,12 @@
 import { main, panel, heading, loadingPanel } from "./dom.js";
 import { loadRegister, registerIfLoaded } from "./register.js";
 import { homeView, sessionsView, coursePlanView } from "./views/home.js";
-import { courseView, lessonView, presentationView, leavePresentation } from "./views/lessons.js";
+import { courseView, lessonView } from "./views/lessons.js";
 import { practiceView, instructorView, tabletopTick } from "./views/tabletop.js";
 import { toolReference, referenceQuiz, glossaryView, referencesView } from "./views/reference.js";
 import { academyRoute } from "./views/academy.js";
 import { reviewView } from "./views/review.js";
-import { presentationsView, leaveSessionDeck } from "./views/slides.js";
+import { presentationsView, leaveSessionDeck, lessonSlidesView } from "./views/slides.js";
 import { lessons } from "../data/lessons.js";
 
 // ---------- Timers that belong to one view ----------
@@ -103,8 +103,7 @@ export function route(focus = true) {
   });
   document.body.classList.remove("drawer-open");
   document.querySelector("[data-drawer-toggle]")?.setAttribute("aria-expanded", "false");
-  if (!(place === "academy" && value === "slides")) leavePresentation();
-  if (!(place === "academy" && sub === "slides")) leaveSessionDeck();
+  if (!(place === "academy" && (sub === "slides" || value === "slides"))) leaveSessionDeck();
 
   let result;
   switch (place) {
@@ -142,7 +141,7 @@ export function route(focus = true) {
     case "academy":
       if (value === "lessons") courseView(sub);
       else if (value === "lesson") lessonView(sub, extra);
-      else if (value === "slides") presentationView(sub, extra);
+      else if (value === "slides") lessonSlidesView(sub, extra);
       else result = academyRoute(value, sub, extra);
       break;
     default:

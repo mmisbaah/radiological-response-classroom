@@ -79,6 +79,7 @@ function watch(sessionId, s, n, error) {
 
 export function speakerNotes(sessionId, slides, n, { error = "" } = {}) {
   const s = slides[n];
+  if (s.k === "html") return { say: s.say, ask: "", watch: "", minutes: s.kind === "Quiz" || s.kind === "Interactive" ? 4 : 2 };
   return { say: say(s), ask: ask(sessionId, s, n), watch: watch(sessionId, s, n, error), minutes: MINUTES[s.k] ?? 2 };
 }
 

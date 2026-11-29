@@ -433,6 +433,13 @@ html.neu .result-badge { background: var(--ink); color: var(--paper); }
 .sl-fb.no { color: var(--s-brass); }
 @container (max-width: 520px) { .sl-cmp { grid-template-columns: 1fr; } .sl-div { grid-template-columns: 1fr; } }
 
+/* the original workshop lessons: their content on a light sheet inside the stage */
+.sl-sheet { background: var(--surface, #fff); color: var(--ink); border-radius: 12px; padding: clamp(14px, 2.4cqw, 24px); font-size: clamp(.98rem, 1.8cqw, 1.1rem); line-height: 1.55; max-height: 62vh; overflow: auto; }
+.sl-sheet h1, .sl-sheet h2, .sl-sheet h3 { color: var(--ink); font-family: var(--f-display); }
+.sl-sheet p:first-child { margin-top: 0; }
+.sl-sheet .callout { margin-top: 12px; }
+.session-deck.pres .sl-sheet { max-height: none; }
+
 /* Dr Reef's panel, inside the stage */
 .reef { background: var(--s-kid); color: var(--s-kid-ink); border-radius: 12px; padding: 16px 20px 18px; position: relative; font-size: clamp(.98rem, 1.7cqw, 1.12rem); line-height: 1.6; }
 .reef::before { content: ""; position: absolute; top: -9px; left: 26px; border: 9px solid transparent; border-top: 0; border-bottom-color: var(--s-kid); }
