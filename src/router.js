@@ -9,6 +9,8 @@ import { practiceView, instructorView, tabletopTick } from "./views/tabletop.js"
 import { toolReference, referenceQuiz, glossaryView, referencesView } from "./views/reference.js";
 import { academyRoute } from "./views/academy.js";
 import { reviewView } from "./views/review.js";
+import { presentationsView } from "./views/slides.js";
+import { lessons } from "../data/lessons.js";
 
 // ---------- Timers that belong to one view ----------
 // A clock only runs while the screen that shows it is open; every route change
@@ -51,13 +53,13 @@ export function legacyRedirect(path) {
 }
 
 // Which navigation item (rail and bottom tabs) a route belongs to.
-export function sectionFor(place, value) {
+export function sectionFor(place, value, sub) {
   if (!place) return "home";
-  if (["sessions", "plan", "practice"].includes(place)) return place;
+  if (["sessions", "plan", "practice", "presentations"].includes(place)) return place;
   if (["toolkit", "terms", "refs", "reference"].includes(place)) return "reference";
   if (place === "review") return "academy/audit";
   if (place === "academy") {
-    if (["lessons", "lesson", "slides"].includes(value)) return "academy/lessons/0";
+    if (["lessons", "lesson", "slides"].includes(value) || sub === "slides") return "presentations";
     if (["search", "progress", "audit"].includes(value)) return "academy/" + value;
     return "sessions";
   }
@@ -94,7 +96,7 @@ export function route(focus = true) {
   // An in-page anchor (e.g. #sessions#day2) is not part of the route.
   path = path.split("#")[0];
   const [place, value, sub, extra] = path.split("/");
-  const section = sectionFor(place, value);
+  const section = sectionFor(place, value, sub);
   document.querySelectorAll("[data-go]").forEach(button => {
     if (button.dataset.go === section) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
@@ -117,6 +119,9 @@ export function route(focus = true) {
       break;
     case "sessions":
       sessionsView();
+      break;
+    case "presentations":
+      presentationsView(lessons.length);
       break;
     case "plan":
       coursePlanView();

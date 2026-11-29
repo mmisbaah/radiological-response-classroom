@@ -9,7 +9,7 @@ import { main, esc, safeUrl, navButton, pageNav, heading, tag } from "../dom.js"
 import { academy, save } from "../store.js";
 import { handoverFields, calibration } from "./simulations.js";
 import { phaseOf, sessionNumber } from "../course.js";
-import { stageTabs } from "./slides.js";
+import { stageTabs, sessionStart } from "./slides.js";
 
 export const levels = ["Foundations", "Workshop", "Applied"];
 export const phases = ["Briefing", "Learn", "See it", "Practise", "Debrief"];
@@ -133,5 +133,5 @@ export function renderModule(m, step, reference = false, register = null) {
     (academy.deep && step !== 1 ? refs : "") + notes +
     '<div class="academy-steps">' + pageNav([step ? navButton(routeFor(step - 1), "Back") : "", navButton("academy/search", "Index"),
       step < 4 ? navButton(routeFor(step + 1), phases[step + 1]) : m.id === "reading-context" ? navButton("academy/readiness", "Take readiness check")
-        : next ? navButton("academy/" + next.id + "/0", "Next mission") : navButton("academy/map", "Mission map")], "Continue mission") + "</div></article>";
+        : next ? navButton(sessionStart(next.id), "Next session") : navButton("academy/map", "Mission map")], "Continue mission") + "</div></article>";
 }

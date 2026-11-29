@@ -17,7 +17,7 @@ import { homeView } from "./home.js";
 import { auditView } from "./review.js";
 import { applyTheme } from "../theme.js";
 import { route, withRegister } from "../router.js";
-import { sessionSlidesView } from "./slides.js";
+import { sessionSlidesView, sessionStart } from "./slides.js";
 
 // ---------- Mission map ----------
 
@@ -25,7 +25,7 @@ export function academyMap() {
   main.innerHTML = panel(heading("Guided path", "Mission map", "Choose a level. Each mission follows the same five stages.") +
     navButton("academy/search", "Filter reference index") + navButton("academy/audit", "Source verification") + navButton("academy/lessons/0", "Original workshop slides")) +
     levels.map((level, i) => panel("<h2>" + level + "</h2><ol>" + modules().filter(m => m.level === i)
-      .map(m => "<li>" + navButton("academy/" + m.id + "/0", esc(m.title)) + "</li>").join("") + "</ol>")).join("") +
+      .map(m => "<li>" + navButton(sessionStart(m.id), esc(m.title)) + "</li>").join("") + "</ol>")).join("") +
     panel("<h2>Workshop lessons and slide decks</h2><p>The ten original workshop lessons, each with a slide deck and a three-question mastery challenge.</p>" +
       pageNav(courseGroups.map(([label], n) => navButton("academy/lessons/" + n, label)), "Workshop days"));
 }
