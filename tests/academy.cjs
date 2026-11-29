@@ -372,7 +372,9 @@ localStorage.setItem(LEGACY, JSON.stringify({
     click(main.querySelector("[data-deck-presenter]"));
     assert.ok(main.querySelector(".pv .sp-notes .inotes"), "speaker notes");
     assert.ok(main.querySelector(".pv-next .sl.still"), "next slide preview");
-    assert.equal(main.querySelector(".sp-notes dd").textContent, slides[n].r);
+    const { speakerNotes: notesFor } = await mod("src/speaker-notes.js");
+    assert.equal(main.querySelector(".sp-notes dd").textContent, notesFor(id, slides, n, { error: modules()[0].error }).say);
+    assert.match(main.querySelector(".sp-notes .pv-plan").textContent, /min planned for the session/);
     assert.ok(activeTimers().includes("deck-presenter"));
     click(main.querySelector("[data-deck-presenter]"));
     assert.ok(!main.querySelector(".pv"));
@@ -628,6 +630,24 @@ localStorage.setItem(LEGACY, JSON.stringify({
     assert.equal(reviews["d1-orientation-p2"].note, "Needs the agenda");
     assert.equal(review.validateDecisions({ format: review.DECISIONS_FORMAT, version: 1, reviews }), reviews);
     assert.throws(() => sheetToReviews(csv.replace(",Approve,", ",Maybe,")), /Approve or Revise/);
+  });
+
+  await test("every slide has facilitator notes: what to say, a room question, what to watch for and minutes", async () => {
+    const { speakerNotes: notesFor, plannedMinutes } = await mod("src/speaker-notes.js");
+    const { facilitator } = await mod("data/facilitator.js");
+    for (const m of modules()) {
+      assert.ok(facilitator[m.id]?.ask.length >= 3 && facilitator[m.id]?.watch.length >= 3, m.id + " facilitator material");
+      const slides = await loadDeck(m.id);
+      const total = plannedMinutes(slides);
+      assert.ok(total >= 35 && total <= 60, m.id + " planned " + total + " min");
+      slides.forEach((s, n) => {
+        const notes = notesFor(m.id, slides, n, { error: m.error });
+        assert.ok(notes.say.length > 30, m.id + "/" + n + " say");
+        assert.ok(notes.minutes > 0);
+        if (!["cover", "agenda", "divider"].includes(s.k)) assert.ok(notes.ask.length > 15 && notes.watch.length > 15, m.id + "/" + n + " ask/watch");
+        if (s.k === "quick") assert.ok(notes.say.includes(s.o[s.a]) && notes.watch.includes(s.hint));
+      });
+    }
   });
 
   await test("account sync merges with the account, replaces another person's progress and sends saves", async () => {

@@ -3,7 +3,8 @@
 // explains every slide in plain words. Not a real person, and not an IAEA
 // employee or endorsement.
 
-import { esc } from "./dom.js";
+// Own escaping (no DOM import), so scripts and exports can use this module too.
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export const GUIDE_NAME = "Dr Reef";
 

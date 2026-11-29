@@ -19,11 +19,14 @@
     "deploy": "npm run check:build && npm run stage && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply epr-classroom --remote",
     "test:worker": "node tests/worker.test.mjs",
-    "build:decks": "node scripts/build-session-decks.mjs"
+    "build:decks": "node scripts/build-session-decks.mjs",
+    "export": "node scripts/export-decks.mjs",
+    "audit:sme": "node scripts/sme-audit.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "jsdom": "26.1.0",
+    "pptxgenjs": "4.0.1",
     "wrangler": "4.169.0"
   },
   "engines": {

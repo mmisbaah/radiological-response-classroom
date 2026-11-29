@@ -12,6 +12,7 @@ import { phases, sessionHead, sessionKicker } from "./curriculum.js";
 import { sessionNumber, phaseOf, PHASES, sessionsInPhase } from "../course.js";
 import { loadDeck, deckIfLoaded, deckInfo, isApproved } from "../session-decks.js";
 import { reefPanel, GUIDE_NAME } from "../reef.js";
+import { speakerNotes, plannedMinutes } from "../speaker-notes.js";
 import { navigate, viewInterval, clearViewTimer } from "../router.js";
 
 export const slidesRoute = (id, n = 0) => "academy/" + id + "/slides/" + n;
@@ -124,19 +125,19 @@ function mainBar(m, slides, n, finish) {
 
 const mmss = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return Math.floor(t / 60) + ":" + pad(t % 60); };
 
-function speakerNotes(m, s) {
+function speakerNotesMarkup(m, slides, n) {
+  const s = slides[n];
+  const notes = speakerNotes(m.id, slides, n, { error: m.error });
   const rows = [];
-  if (s.k === "quick") {
-    rows.push(["", "Ask the room", s.t]);
-    if (answered(m, s)) rows.push(["ans", "Answer", "ABCD"[s.a] + ". " + s.o[s.a]], ["", "Explain", s.why]);
-    else rows.push(["", "Hint if they're stuck", s.hint], ["warn", "Answer", "Unlocks after a response is chosen on the slide."]);
-  } else {
-    rows.push(["", "Say", s.r]);
-    if (s.k === "scenario") rows.push(["", "Ask the room", s.ask]);
-  }
+  // A quick check's answer stays hidden until someone answers on the slide.
+  if (s.k === "quick" && !answered(m, s)) rows.push(["", "Say", "Let everyone choose before anyone answers. The answer and explanation appear here once a response is chosen."]);
+  else rows.push(["", "Say", notes.say]);
+  if (notes.ask) rows.push(["", "Ask the room", notes.ask]);
+  if (notes.watch && (s.k !== "quick" || answered(m, s))) rows.push(["warn", "Watch for", notes.watch]);
+  else if (s.k === "quick") rows.push(["warn", "If they're stuck", s.hint]);
   if (s.rem) rows.push(["", "Remember", s.rem]);
-  if (s.d && !isApproved(m.id, s.id)) rows.push(["warn", "Draft", "New teaching content still awaiting subject-matter expert review."]);
-  return '<dl class="inotes">' + rows.map(([c, k, v]) => '<div class="' + c + '"><dt>' + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join("") + "</dl>";
+  return '<p class="pv-plan">About ' + notes.minutes + " min on this slide · " + plannedMinutes(slides) + ' min planned for the session</p><dl class="inotes">' +
+    rows.map(([c, k, v]) => '<div class="' + c + '"><dt>' + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join("") + "</dl>";
 }
 
 function presenterMarkup(m, slides, n) {
@@ -148,7 +149,7 @@ function presenterMarkup(m, slides, n) {
     '<div class="pv-main"><div class="sl-frame" id="deck-slide">' + slideFrame(m, slides, n) + "</div>" +
       '<aside class="pv-side">' +
         '<div class="panel pv-time"><span>On this slide <b id="pv-slide">' + mmss(Date.now() - view.ts) + "</b></span></div>" +
-        '<div class="panel sp-notes"><h3>Speaker notes</h3>' + speakerNotes(m, slides[n]) + "</div>" +
+        '<div class="panel sp-notes"><h3>Speaker notes</h3>' + speakerNotesMarkup(m, slides, n) + "</div>" +
         '<div class="panel"><p class="eyebrow">Next</p>' + (next ? '<div class="sl-frame pv-next">' + slideFrame(m, slides, n + 1, { still: true }) + "</div>" : "<p>That's the last slide. The briefing is next.</p>") + "</div>" +
         '<p class="pv-help"><b>Open projector window</b>, move it to the projector screen and choose Full screen there. It follows this window, so the class sees the slide and not your notes. Don\'t use this view on a mirrored screen.</p>' +
       "</aside></div>" + mainBar(m, slides, n, scoreChip(quickScore(m, slides))) + "</div>";
@@ -293,7 +294,7 @@ export function bindSlides(findModule) {
       updateRegion("#deck-slide", slideFrame(m, slides, n, { animate: false }));
       const score = quickScore(m, slides);
       document.querySelectorAll(".deck-score").forEach(el => (el.textContent = score.right + " / " + score.total));
-      if (view.presenter) updateRegion(".sp-notes", '<h3>Speaker notes</h3>' + speakerNotes(m, slides[n]));
+      if (view.presenter) updateRegion(".sp-notes", '<h3>Speaker notes</h3>' + speakerNotesMarkup(m, slides, n));
       document.querySelector("#deck-reef .reef-text")?.setAttribute("tabindex", "-1");
       document.querySelector("#deck-reef .reef-text")?.focus({ preventScroll: true });
       scheduleAuto(m, slides, n);
