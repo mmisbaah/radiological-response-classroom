@@ -8,6 +8,7 @@ import { moduleOrder } from "../../data/decks.js";
 import { main, esc, safeUrl, navButton, pageNav, heading, tag } from "../dom.js";
 import { academy, save } from "../store.js";
 import { handoverFields, calibration } from "./simulations.js";
+import { phaseOf, sessionNumber } from "../course.js";
 
 export const levels = ["Foundations", "Workshop", "Applied"];
 export const phases = ["Briefing", "Learn", "See it", "Practise", "Debrief"];
@@ -38,6 +39,17 @@ export function modules() {
   return cachedModules;
 }
 export const findModule = id => modules().find(m => m.id === id);
+
+// The header every session screen shares with the other training hubs: where
+// you are in the course, the title, a way back, and (for sessions) the stages.
+export function sessionHead(kicker, title, closeRoute, tabs = "") {
+  return '<header class="session-head"><div class="hrow"><div><p class="k">' + kicker + "</p><h1>" + title + "</h1></div>" +
+    '<button class="x" data-route="' + esc(closeRoute) + '">Close</button></div>' + tabs + "</header>";
+}
+export const sessionKicker = m => {
+  const phase = phaseOf(m);
+  return "Phase " + phase.n + " · " + esc(phase.name) + " · Session " + sessionNumber(m);
+};
 
 export function depthMarkup(id) {
   const topics = depthTopics[id];
@@ -113,8 +125,9 @@ export function renderModule(m, step, reference = false, register = null) {
   ][step];
   const prefix = "academy/" + m.id + "/";
   const routeFor = n => prefix + n + (reference ? "/reference" : "");
-  main.innerHTML = '<article class="panel academy-stage">' + heading(levels[m.level] + " · " + phases[step], esc(m.title)) +
-    '<div class="mission-stage-tabs">' + pageNav(phases.map((name, n) => navButton(routeFor(n), name, n === step)), "Mission stages") + "</div>" +
+  main.innerHTML = '<article class="panel academy-stage">' +
+    sessionHead(sessionKicker(m) + " · " + phases[step] + (m.role && m.role !== "All roles" ? " · " + esc(m.role) : ""), esc(m.title), "sessions#" + phaseOf(m).id,
+      '<div class="mission-stage-tabs">' + pageNav(phases.map((name, n) => navButton(routeFor(n), name, n === step)), "Mission stages") + "</div>") +
     "<button data-academy-depth>" + (academy.deep ? "Concise study view" : "Deep reference view") + '</button><button data-dv-input aria-pressed="false">Thaana input</button>' + content +
     (academy.deep && step !== 1 ? refs : "") + notes +
     '<div class="academy-steps">' + pageNav([step ? navButton(routeFor(step - 1), "Back") : "", navButton("academy/search", "Index"),

@@ -14,13 +14,13 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
-const publish = ["index.html", "manifest.webmanifest", "sw.js", "css", "src", "data", "img"];
+const publish = ["index.html", "manifest.webmanifest", "sw.js", "css", "fonts", "src", "data", "img"];
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml",
-  ".png": "image/png", ".jpg": "image/jpeg"
+  ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8"
 };
-const TEXT = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg"]);
+const TEXT = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg", ".txt", ".md"]);
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);

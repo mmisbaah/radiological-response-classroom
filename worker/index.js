@@ -17,6 +17,7 @@ import { embeddedAssets } from "./assets.js";
 import { esc, AUTH_CSS, LOGOUT_JS, loginPage, setupPage, accountPage, adminPage, messagePage, signedOutPage } from "./pages.js";
 
 const PUBLIC_ASSETS = new Set(["/img/icon.svg", "/img/icon-192.png"]);
+const PUBLIC_PREFIXES = ["/fonts/"];
 const MAX_FORM_BYTES = 16 * 1024;
 const assetsFor = env => env.ASSETS ?? embeddedAssets;
 
@@ -30,7 +31,7 @@ const BASE_HEADERS = {
   "Strict-Transport-Security": "max-age=31536000",
   "Cross-Origin-Opener-Policy": "same-origin"
 };
-const AUTH_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+const AUTH_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 function withHeaders(response, extra = {}) {
   const out = new Response(response.body, response);
@@ -126,11 +127,13 @@ async function appCsp(page) {
     "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 }
 
-// Add the account links to the classroom's header menu.
+// Fill the account slot at the foot of the navigation rail.
+const ACCOUNT_SLOT = '<div id="account-slot"></div>';
 export function accountLinks(user) {
-  return '<a class="nav-link" href="/account" title="Signed in as ' + esc(user.username) + '">Account</a>' +
-    (user.role === "admin" ? '<a class="nav-link" href="/admin">Admin</a>' : "") +
-    '<form class="nav-form" method="post" action="/logout"><button type="submit">Sign out</button></form>';
+  return '<div id="account-slot"><div class="role">' + (user.role === "admin" ? "Administrator" : "Signed in") + "</div>" +
+    '<div class="who">' + esc(user.display_name || user.username) + "</div>" +
+    '<div class="acct-links"><a href="/account">Account</a>' + (user.role === "admin" ? '<a href="/admin">Admin</a>' : "") +
+    '<form method="post" action="/logout"><button type="submit">Sign out</button></form></div></div>';
 }
 
 async function serveApp(request, env, user) {
@@ -140,7 +143,7 @@ async function serveApp(request, env, user) {
     return withHeaders(response, { "Cache-Control": "private, no-cache" });
   }
   const page = await response.text();
-  const body = user ? page.replace("</nav>", accountLinks(user) + "</nav>") : page;
+  const body = user ? page.replace(ACCOUNT_SLOT, accountLinks(user)) : page;
   const out = new Response(body, response);
   out.headers.delete("Content-Length");
   return withHeaders(out, { "Cache-Control": "private, no-cache", "Content-Security-Policy": await appCsp(page) });
@@ -287,7 +290,7 @@ export async function handle(request, env) {
   if (path === "/auth/style.css") return new Response(AUTH_CSS, { headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
   if (path === "/auth/logout.js") return new Response(LOGOUT_JS, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" } });
   if (path === "/robots.txt") return text("User-agent: *\nDisallow: /\n", 200, { "Cache-Control": "public, max-age=86400" });
-  if (PUBLIC_ASSETS.has(path) && request.method === "GET") return assetsFor(env).fetch(request);
+  if ((PUBLIC_ASSETS.has(path) || PUBLIC_PREFIXES.some(p => path.startsWith(p))) && request.method === "GET") return assetsFor(env).fetch(request);
 
   if (path === "/login") return login(request, env, url);
   if (path === "/setup") return setup(request, env, url);

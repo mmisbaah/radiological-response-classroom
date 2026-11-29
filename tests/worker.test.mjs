@@ -153,6 +153,7 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
   await test("without a session only the sign-in pages, stylesheet and icon are reachable", async () => {
     assert.equal((await call("/auth/style.css", { navigate: false })).status, 200);
     assert.equal((await call("/img/icon.svg", { navigate: false })).status, 200);
+    assert.equal((await call("/fonts/ibm-plex-sans.woff2", { navigate: false })).status, 200);
     assert.equal((await call("/src/main.js", { navigate: false })).status, 401);
     assert.equal((await call("/data/source-register.js", { navigate: false })).status, 401);
     assert.equal((await call("/sw.js", { navigate: false })).status, 401);
@@ -173,7 +174,9 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
     const home = await call("/", { cookie: adminToken });
     assert.equal(home.status, 200);
     assert.match(home.body, /<script type="module" src="src\/main.js">/);
-    assert.ok(home.body.includes(accountLinks({ username: "boss", role: "admin" })));
+    assert.ok(home.body.includes(accountLinks({ username: "boss", display_name: "Workshop Lead", role: "admin" })), "account block fills the rail slot");
+    assert.match(home.body, /<div class="who">Workshop Lead<\/div>/);
+    assert.ok(!home.body.includes('<div id="account-slot"></div>'), "empty slot replaced");
     const csp = home.headers.get("Content-Security-Policy");
     assert.equal((csp.match(/'sha256-/g) ?? []).length, 2, "both inline scripts allowed by hash");
     assert.ok(!csp.includes("unsafe-inline"));
@@ -301,6 +304,11 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
     assert.equal(again.status, 304);
     assert.equal((await call("/img/lesson-2-photo.jpg", { cookie: login.token, navigate: false })).headers.get("Content-Type"), "image/jpeg");
     assert.equal((await call("/nope.js", { cookie: login.token, navigate: false })).status, 404);
+  });
+
+  await test("the Worker module only exports functions and the default handler (Workers rejects other exports)", async () => {
+    const exports = await import("../worker/index.js");
+    for (const [name, value] of Object.entries(exports)) assert.ok(name === "default" || typeof value === "function", name + " is not a function");
   });
 
   await test("every response carries the security headers", async () => {
