@@ -43,6 +43,9 @@ export const setDisabled = (db, id, disabled) =>
 export const setRole = (db, id, role) =>
   db.prepare("UPDATE users SET role = ?, session_version = session_version + 1 WHERE id = ?").bind(role, id).run();
 
+export const endSessions = (db, id) =>
+  db.prepare("UPDATE users SET session_version = session_version + 1 WHERE id = ?").bind(id).run();
+
 export const deleteUser = (db, id) => db.prepare("DELETE FROM users WHERE id = ?").bind(id).run();
 
 export const touchLogin = (db, id) =>
