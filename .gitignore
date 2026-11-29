@@ -5,3 +5,4 @@ dist/
 .wrangler/
 worker/assets.generated.js
 .dev.vars
+.iaea-corpus/

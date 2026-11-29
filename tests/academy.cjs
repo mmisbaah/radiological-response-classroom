@@ -609,6 +609,27 @@ localStorage.setItem(LEGACY, JSON.stringify({
 
   console.log("Content verification");
 
+  await test("the SME review sheet round-trips: quoted cells parse, and Approve/Revise rows become decisions", async () => {
+    const { parseCsv, sheetToReviews } = await mod("scripts/review-sheet.mjs");
+    const { COLUMNS, toCsv } = await mod("scripts/sme-audit.mjs");
+    const csv = toCsv([
+      { cells: ["deck-units--when-you-ll-hear-grays", "Units", "Line one,\n\"quoted\"", "VERIFIED", "Approve", "Fine"] },
+      { cells: ["d1-orientation-p2", "Orientation", "=SUM(1)", "CHECK", "Revise", "Needs the agenda"] },
+      { cells: ["d1-orientation-p3", "Orientation", "x", "CHECK", "", ""] }
+    ]);
+    const rows = parseCsv(csv);
+    assert.deepEqual(rows[0], COLUMNS);
+    assert.equal(rows[1][2], "Line one,\n\"quoted\"");
+    assert.equal(rows[2][2], "'=SUM(1)", "formula-looking cells are neutralised for spreadsheets");
+    const reviews = sheetToReviews(csv, { by: "SME", at: "2026-11-29T00:00:00Z" });
+    assert.deepEqual(Object.keys(reviews), ["deck-units--when-you-ll-hear-grays", "d1-orientation-p2"]);
+    assert.equal(reviews["deck-units--when-you-ll-hear-grays"].approved, true);
+    assert.equal(reviews["d1-orientation-p2"].explanationVerified, false);
+    assert.equal(reviews["d1-orientation-p2"].note, "Needs the agenda");
+    assert.equal(review.validateDecisions({ format: review.DECISIONS_FORMAT, version: 1, reviews }), reviews);
+    assert.throws(() => sheetToReviews(csv.replace(",Approve,", ",Maybe,")), /Approve or Revise/);
+  });
+
   await test("review rules: drafts apply cleanly and verified pages are counted", async () => {
     const master = JSON.parse(read("data/source-coverage-register.json"));
     const before = review.summarize(master);
