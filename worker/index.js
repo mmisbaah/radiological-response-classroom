@@ -67,13 +67,33 @@ function sameOrigin(request, url) {
   return request.headers.get("Sec-Fetch-Site") === "same-origin";
 }
 
+// Reads at most MAX_FORM_BYTES whether or not the client declared a length
+// (chunked and some HTTP/2-3 bodies arrive without Content-Length).
+async function cappedBody(request) {
+  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_FORM_BYTES) throw Object.assign(Error("Form too large"), { status: 413 });
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_FORM_BYTES) { await reader.cancel(); throw Object.assign(Error("Form too large"), { status: 413 }); }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { bytes.set(c, at); at += c.byteLength; }
+  return new TextDecoder().decode(bytes);
+}
+
 async function readForm(request) {
-  // Browsers always send Content-Length for forms; without it the body size is unbounded.
-  const declared = request.headers.get("Content-Length");
-  const length = Number(declared);
-  if (declared === null || !Number.isFinite(length)) throw Object.assign(Error("Length required"), { status: 411 });
-  if (length > MAX_FORM_BYTES) throw Object.assign(Error("Form too large"), { status: 413 });
-  const form = await request.formData();
+  const body = await cappedBody(request);
+  const type = request.headers.get("Content-Type") ?? "";
+  const form = type.startsWith("multipart/form-data")
+    ? await new Response(body, { headers: { "Content-Type": type } }).formData()
+    : new URLSearchParams(body);
   const get = name => {
     const value = form.get(name);
     return typeof value === "string" ? value : "";
@@ -363,7 +383,6 @@ export default {
       return withHeaders(await handle(request, env));
     } catch (error) {
       if (error.status === 413) return withHeaders(text("Request too large.", 413));
-      if (error.status === 411) return withHeaders(text("Length required.", 411));
       console.error(error);
       return withHeaders(text("Something went wrong. Try again.", 500));
     }

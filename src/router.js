@@ -9,7 +9,7 @@ import { practiceView, instructorView, tabletopTick } from "./views/tabletop.js"
 import { toolReference, referenceQuiz, glossaryView, referencesView } from "./views/reference.js";
 import { academyRoute } from "./views/academy.js";
 import { reviewView } from "./views/review.js";
-import { presentationsView } from "./views/slides.js";
+import { presentationsView, leaveSessionDeck } from "./views/slides.js";
 import { lessons } from "../data/lessons.js";
 
 // ---------- Timers that belong to one view ----------
@@ -104,6 +104,7 @@ export function route(focus = true) {
   document.body.classList.remove("drawer-open");
   document.querySelector("[data-drawer-toggle]")?.setAttribute("aria-expanded", "false");
   if (!(place === "academy" && value === "slides")) leavePresentation();
+  if (!(place === "academy" && sub === "slides")) leaveSessionDeck();
 
   let result;
   switch (place) {

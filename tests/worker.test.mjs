@@ -304,8 +304,9 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
     assert.equal((await call("/src/main.js", { cookie: b.token, navigate: false })).status, 401);
   });
 
-  await test("forms without a declared length are refused, and one address can't spray many usernames", async () => {
-    assert.equal((await post("/login", { username: "boss", password: "x" }, null, { noLength: "1" })).status, 411);
+  await test("form bodies are capped with or without a declared length, and one address can't spray many usernames", async () => {
+    assert.equal((await post("/login", { username: "boss", password: "not the password" }, null, { noLength: "1" })).status, 401, "a form without Content-Length is still read");
+    assert.equal((await post("/login", { username: "boss", password: "x".repeat(20000) }, null, { noLength: "1" })).status, 413, "but its size is capped");
     let last;
     for (let i = 0; i < 62; i++) last = await post("/login", { username: "user" + i, password: "guess" }, null, { "CF-Connecting-IP": "198.51.100.7" });
     assert.equal(last.status, 429);

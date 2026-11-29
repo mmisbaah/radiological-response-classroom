@@ -111,7 +111,7 @@ function slideFrame(m, slides, n, { still = false, animate = true } = {}) {
 }
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.2 6.8.8-5 4.6 1.3 6.7L12 17l-6 3.3 1.3-6.7-5-4.6 6.8-.8z"/></svg>';
-const scoreChip = (score, words = "") => score.total ? '<span class="score" title="Quick checks answered correctly">' + STAR + '<b id="deck-score">' + score.right + " / " + score.total + "</b>" + words + "</span>" : "";
+const scoreChip = (score, words = "") => score.total ? '<span class="score" title="Quick checks answered correctly">' + STAR + '<b class="deck-score">' + score.right + " / " + score.total + "</b>" + words + "</span>" : "";
 const progress = (n, total) => '<span class="prog" aria-hidden="true"><i class="w' + Math.round(((n + 1) / total) * 20) * 5 + '"></i></span>';
 const toggle = (attr, label, on) => "<button " + attr + (on ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + label + "</button>";
 
@@ -160,6 +160,7 @@ function renderDeck(m, slides, rawSlide) {
   const n = Math.min(slides.length - 1, Math.max(0, /^\d+$/.test(rawSlide ?? "") ? Number(rawSlide) : 0));
   if (view.id !== m.id) Object.assign(view, { id: m.id, auto: false, presenter: false, shown: -1 });
   if (view.shown !== n) view.ts = Date.now();
+  if (n + 1 >= slides.length) view.auto = false;
   view.shown = n;
   academy.outputs[posKey(m.id)] = String(n);
   save();
@@ -168,7 +169,7 @@ function renderDeck(m, slides, rawSlide) {
   const projector = window.name === PROJECTOR;
   const body = view.presenter ? presenterMarkup(m, slides, n) :
     '<div class="sl-frame" id="deck-slide">' + slideFrame(m, slides, n) + "</div>" +
-    mainBar(m, slides, n, view.pres ? scoreChip(score) + toggle("data-deck-fs", "Exit full screen", true) : "") +
+    mainBar(m, slides, n, view.pres || projector ? scoreChip(score) + toggle("data-deck-fs", view.pres ? "Exit full screen" : "Full screen", view.pres) : "") +
     '<div class="deck-bar deck-tools"><div class="tools"><button data-deck-replay>Replay animation</button>' +
       toggle("data-deck-auto", view.auto ? "Auto-play on" : "Auto-play", view.auto) +
       toggle("data-deck-fs", view.pres ? "Exit full screen" : "Full screen", view.pres) +
@@ -204,6 +205,14 @@ function scheduleAuto(m, slides, n) {
   const words = (s.k === "quick" ? s.why : s.r).split(/\s+/).length;
   const ms = Math.min(20000, Math.max(7000, 3000 + words * 330));
   viewInterval("deck-auto", () => { clearViewTimer("deck-auto"); if (main.querySelector('[data-session-deck="' + m.id + '"][data-slide="' + n + '"]')) navigate(slidesRoute(m.id, n + 1)); }, ms);
+}
+
+// Called by the router for every route that is not a session deck: leave full
+// screen and stop auto-play and the presenter view, so none of it lingers.
+export function leaveSessionDeck() {
+  if (view.pres) setFullScreen(false);
+  view.auto = false;
+  view.presenter = false;
 }
 
 export function sessionSlidesView(m, rawSlide) {
@@ -283,7 +292,7 @@ export function bindSlides(findModule) {
       save();
       updateRegion("#deck-slide", slideFrame(m, slides, n, { animate: false }));
       const score = quickScore(m, slides);
-      document.querySelectorAll("#deck-score").forEach(el => (el.textContent = score.right + " / " + score.total));
+      document.querySelectorAll(".deck-score").forEach(el => (el.textContent = score.right + " / " + score.total));
       if (view.presenter) updateRegion(".sp-notes", '<h3>Speaker notes</h3>' + speakerNotes(m, slides[n]));
       document.querySelector("#deck-reef .reef-text")?.setAttribute("tabindex", "-1");
       document.querySelector("#deck-reef .reef-text")?.focus({ preventScroll: true });
