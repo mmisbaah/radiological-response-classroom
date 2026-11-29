@@ -13,7 +13,8 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const ON_DEMAND = ["data/source-register.js", "data/source-coverage-register.json"];
+const FIXED_ON_DEMAND = ["data/source-register.js", "data/source-coverage-register.json"];
+const isDeck = f => f.startsWith("data/session-decks/");
 
 function walk(dir) {
   return readdirSync(join(root, dir)).flatMap(name => {
@@ -29,11 +30,16 @@ export function precacheList() {
     ...walk("css"),
     ...walk("fonts").filter(f => f.endsWith(".woff2")),
     ...walk("src"),
-    ...walk("data").filter(f => f.endsWith(".js") && !ON_DEMAND.includes(f)),
+    ...walk("data").filter(f => f.endsWith(".js") && !FIXED_ON_DEMAND.includes(f) && !isDeck(f)),
     ...walk("img")
   ];
   return ["./", ...files.sort()];
 }
+
+// Large files fetched only when a screen needs them: the source registers and
+// each session's presentation. The service worker copies the .js ones in the
+// background after installing, so they work offline too.
+export const ON_DEMAND = [...FIXED_ON_DEMAND, ...walk("data").filter(isDeck).sort()];
 
 export function buildServiceWorker() {
   const precache = precacheList();

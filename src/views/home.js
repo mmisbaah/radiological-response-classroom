@@ -9,6 +9,8 @@ import { academy, classroom } from "../store.js";
 import { levels, phases, modules, findModule } from "./curriculum.js";
 import { passedReadiness } from "./academy.js";
 import { missionScore, lessonSlides, slideRoute, lessonRoute } from "./lessons.js";
+import { hasDeck, slidesRoute, lastSlide } from "./slides.js";
+import { deckInfo } from "../session-decks.js";
 import { PHASES, phaseOf, sessionNumber, sessionsInPhase, activityOf, status, isComplete, nextSession, decksFor, lessonsForPhase } from "../course.js";
 
 // Rubric score (0–10) to earned skill stars (0–3).
@@ -59,8 +61,9 @@ export function sessionCard(m, { unlocked, next }) {
     '<p class="act">' + esc(activity.kind) + ": " + esc(activity.title) + (m.role && m.role !== "All roles" ? " · " + esc(m.role) : "") +
     (deck ? '<br><span class="muted">Source: ' + esc(deck.file) + " · " + deck.pages + " pages</span>" : "") + "</p>" +
     (academy.progress[m.id] !== undefined ? '<p class="act">' + dots(m) + " " + (isComplete(m) ? "All five stages reached" : "Stage " + (academy.progress[m.id] + 1) + " of 5 reached") + "</p>" : "") +
+    (deckInfo(m.id) ? '<p class="act">Presentation: ' + deckInfo(m.id).slides + " slides with " + "Dr Reef" + (deckInfo(m.id).quick ? " · " + deckInfo(m.id).quick + " quick checks" : "") + "</p>" : "") +
     '<div class="acts"><button class="primary" data-route="' + esc(open) + '">' + (s.key === "locked" ? "Take readiness check" : startStage ? "Continue session" : "Open session") + "</button>" +
-    (s.key === "locked" ? "" : '<button data-route="academy/' + esc(m.id) + '/1">Learn</button><button data-route="' + esc(activity.route) + '">' + (activity.kind === "Simulation" ? "Simulation" : "Practise") + "</button>" +
+    (s.key === "locked" ? "" : (hasDeck(m.id) ? '<button data-route="' + slidesRoute(m.id, lastSlide(m.id)) + '">Slides</button>' : "") + '<button data-route="academy/' + esc(m.id) + '/1">Learn</button><button data-route="' + esc(activity.route) + '">' + (activity.kind === "Simulation" ? "Simulation" : "Practise") + "</button>" +
       '<button data-route="academy/' + esc(m.id) + '/4">Debrief</button>') + "</div></article>";
 }
 
@@ -135,7 +138,7 @@ export function coursePlanView() {
     const deck = decksFor(m);
     const activity = activityOf(m);
     return '<tr class="c-' + phaseOf(m).id + '"><td class="num">' + sessionNumber(m) + "</td><td><strong>" + esc(m.title) + "</strong><br><small>" + esc(m.role ?? "All roles") + "</small></td>" +
-      "<td>" + esc(activity.kind) + ": " + esc(activity.title) + "</td>" +
+      "<td>" + esc(activity.kind) + ": " + esc(activity.title) + (deckInfo(m.id) ? '<br><small>Presentation · ' + deckInfo(m.id).slides + " slides</small>" : "") + "</td>" +
       "<td>" + (deck.length ? deck.map(d => esc(d.file) + " <small>(" + d.pages + " pages)</small>").join("<br>") : '<span class="muted">Classroom material</span>') + "</td>" +
       "<td>" + (s.key === "done" ? '<span class="chip ok">' + esc(s.label) + "</span>" : s.label ? '<span class="chip dim">' + esc(s.label) + "</span>" : "") + "</td>" +
       '<td><button data-route="' + (s.key === "locked" ? "academy/readiness" : "academy/" + m.id + "/0") + '">Open</button></td></tr>';

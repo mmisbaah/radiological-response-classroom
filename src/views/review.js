@@ -4,6 +4,11 @@
 import { main, esc, navButton, pageNav, heading, panel, loadingPanel, updateRegion, setStatus, download } from "../dom.js";
 import { academy, save } from "../store.js";
 import { loadMasterRegister } from "../register.js";
+import { modules } from "./curriculum.js";
+import { sessionNumber } from "../course.js";
+import { loadDeck, isApproved, reviewKey, deckInfo } from "../session-decks.js";
+import { deckIndex } from "../../data/session-deck-index.js";
+import { GUIDE_NAME } from "../reef.js";
 import { FLAGS, FLAG_LABELS, slideKey, draftFrom, effectiveSlide, statusOf, summarize, applyReview, decisionsFile } from "../review-core.js";
 
 // ---------- Audit (read-only) ----------
@@ -71,7 +76,7 @@ function renderReview(register, rawDeck) {
   const deckId = rawDeck === "all" || register.decks.some(d => d.id === rawDeck) ? rawDeck
     : (register.decks.find(d => d.slides.some(s => s.visualOnlyPendingReview)) ?? register.decks[0]).id;
   main.innerHTML = panel(heading("Content verification", "SME sign-off",
-    "Check each workshop page against its source, tick what you verified and add notes. Decisions are saved in this browser until you export them.") +
+    "Check each workshop page against its source, tick what you verified and add notes. Decisions are saved in this browser until you export them.") + reviewTabs("pages") +
     '<div id="review-summary">' + summaryMarkup(register) + "</div>" +
     '<label class="field">Reviewer name<input type="text" id="review-name" maxlength="120" value="' + esc(academy.prefs.reviewer) + '"></label>' +
     '<div class="actions"><button class="primary" data-review-export="register">Download updated register (JSON)</button>' +
@@ -108,8 +113,75 @@ function withMaster(render) {
     });
 }
 
-export function reviewView(rawDeck) {
+const reviewTabs = active => '<div class="ref-tabs">' + pageNav([navButton("review", "Workshop pages", active === "pages"),
+  navButton("review/slides", "Session slides", active === "slides")], "Review sections") + "</div>";
+
+export function reviewView(rawDeck, sub) {
+  if (rawDeck === "slides") return slidesReviewView(sub);
   return withMaster(register => renderReview(register, rawDeck));
+}
+
+// ---------- Session slides (draft teaching content) ----------
+
+function slideText(s) {
+  const parts = [];
+  if (s.sub) parts.push(s.sub);
+  if (s.b) parts.push(...s.b.map(x => "• " + x));
+  if (s.c) parts.push(...s.c.map(([h, t]) => h + ": " + t));
+  if (s.s) parts.push(...s.s.map(([h, t], i) => (i + 1) + ". " + h + ": " + t));
+  if (s.l) parts.push(s.l[0] + ": " + s.l[1].join("; "), s.rt[0] + ": " + s.rt[1].join("; "));
+  if (s.text) parts.push(s.text, "Ask: " + s.ask);
+  if (s.big) parts.push(s.big);
+  if (s.o) parts.push(...s.o.map((o, i) => (i === s.a ? "✔ " : "  ") + "ABCD"[i] + ". " + o), "Hint: " + s.hint, "Explanation: " + s.why);
+  return parts;
+}
+
+function slideSummary() {
+  const drafts = Object.values(deckIndex).reduce((n, d) => n + d.drafts, 0);
+  const saved = Object.keys(academy.review).filter(k => k.startsWith("deck-")).length;
+  return '<div class="review-summary" role="status"><span><strong>' + drafts + "</strong>draft slides awaiting SME approval</span>" +
+    "<span><strong>" + Object.values(deckIndex).reduce((n, d) => n + d.slides, 0) + "</strong>slides across " + Object.keys(deckIndex).length + " presentations</span>" +
+    "<span><strong>" + saved + "</strong>slide decisions not yet exported</span></div>";
+}
+
+function slideItem(sessionId, s, index) {
+  const key = reviewKey(sessionId, s.id);
+  const decision = academy.review[key];
+  const recorded = isApproved(sessionId, s.id);
+  const status = decision ? "draft" : recorded ? "verified" : "visual";
+  return '<li class="review-item" data-status="' + status + '" data-slide-item="' + esc(key) + '"><h3>Slide ' + (index + 1) + " · " + esc(s.t) + ' <span class="status-pill">' +
+    (decision ? (decision.approved ? "Approval saved" : "Not approved") : recorded ? "Approved" : "Draft") + "</span></h3>" +
+    '<p class="muted">' + esc(s.k) + "</p><ul>" + slideText(s).map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" +
+    (s.r ? '<p><strong>' + esc(GUIDE_NAME) + ":</strong> " + esc(s.r) + "</p>" : "") +
+    '<div class="review-flags"><label><input type="checkbox" data-slide-approve="' + esc(key) + '"' + ((decision ? decision.approved : recorded) ? " checked" : "") +
+    "> Checked against the source and approved for learners</label></div>" +
+    '<label class="field">Reviewer notes<textarea dir="auto" data-slide-note="' + esc(key) + '">' + esc(decision?.note) + "</textarea></label></li>";
+}
+
+function renderSlideReview(sessionId, slides) {
+  const sessions = modules().filter(m => deckInfo(m.id));
+  const drafts = slides.map((s, i) => [s, i]).filter(([s]) => s.d);
+  main.innerHTML = panel(heading("Content verification", "SME sign-off · session slides",
+    "New teaching slides written for the session presentations are marked Draft until an expert approves them. Approve each slide after checking it against the workshop deck or IAEA publication it summarises.") +
+    reviewTabs("slides") + '<div id="slide-review-summary">' + slideSummary() + "</div>" +
+    '<label class="field">Reviewer name<input type="text" id="review-name" maxlength="120" value="' + esc(academy.prefs.reviewer) + '"></label>' +
+    '<div class="actions"><button class="primary" data-review-export="decisions">Download review decisions</button></div><p id="review-status" role="status"></p>' +
+    '<p class="muted">Merge the file with <code>node scripts/review.mjs apply review-decisions.json</code>, then <code>npm run build</code>. Approved slides lose their Draft badge.</p>') +
+    panel('<div class="review-filters"><label>Session<select id="slide-review-session">' + sessions.map(m => '<option value="' + esc(m.id) + '"' + (m.id === sessionId ? " selected" : "") + ">Session " + sessionNumber(m) + " · " + esc(m.title) + " (" + deckInfo(m.id).drafts + " drafts)</option>").join("") + "</select></label></div>" +
+      "<p>" + drafts.length + " draft slides in this presentation of " + slides.length + ". Slides without a Draft badge reuse classroom content already in the app.</p>" +
+      '<ol class="review-list">' + drafts.map(([s, i]) => slideItem(sessionId, s, i)).join("") + "</ol>");
+}
+
+function slidesReviewView(rawSession) {
+  const sessions = modules().filter(m => deckInfo(m.id));
+  if (!sessions.length) {
+    main.innerHTML = panel(heading("Content verification", "No session presentations yet") + reviewTabs("slides"));
+    return undefined;
+  }
+  const chosen = sessions.find(m => m.id === rawSession) ?? sessions.find(m => deckInfo(m.id).drafts) ?? sessions[0];
+  const requested = location.hash;
+  main.innerHTML = loadingPanel("Loading the presentation…");
+  return loadDeck(chosen.id).then(slides => { if (location.hash === requested) renderSlideReview(chosen.id, slides); });
 }
 
 function refreshItem(register, key) {
@@ -148,6 +220,16 @@ export function bindReview() {
       });
     }
     if (t.id === "review-deck") location.hash = "#review/" + t.value;
+    if (t.id === "slide-review-session") location.hash = "#review/slides/" + t.value;
+    if (t.dataset?.slideApprove) {
+      const key = t.dataset.slideApprove;
+      academy.review[key] = { ...(academy.review[key] ?? {}), approved: t.checked, by: academy.prefs.reviewer, at: new Date().toISOString() };
+      save();
+      const item = t.closest("[data-slide-item]");
+      item.dataset.status = "draft";
+      item.querySelector(".status-pill").textContent = t.checked ? "Approval saved" : "Not approved";
+      updateRegion("#slide-review-summary", slideSummary());
+    }
     if (t.id === "review-filter") {
       filters.status = t.value;
       withMaster(register => updateRegion("#review-list", listMarkup(register, document.querySelector("#review-list").dataset.deck)));
@@ -160,6 +242,13 @@ export function bindReview() {
     if (t.id === "review-query") {
       filters.query = t.value;
       withMaster(register => updateRegion("#review-list", listMarkup(register, document.querySelector("#review-list").dataset.deck)));
+    }
+    if (t.dataset?.slideNote !== undefined) {
+      const key = t.dataset.slideNote;
+      const box = document.querySelector('[data-slide-approve="' + CSS.escape(key) + '"]');
+      academy.review[key] = { ...(academy.review[key] ?? {}), approved: academy.review[key]?.approved ?? Boolean(box?.checked), note: t.value.slice(0, 4000), by: academy.prefs.reviewer, at: new Date().toISOString() };
+      save();
+      updateRegion("#slide-review-summary", slideSummary());
     }
     if (t.dataset?.reviewNote !== undefined) {
       withMaster(register => {

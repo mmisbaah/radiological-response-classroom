@@ -9,6 +9,7 @@ import { main, esc, safeUrl, navButton, pageNav, heading, tag } from "../dom.js"
 import { academy, save } from "../store.js";
 import { handoverFields, calibration } from "./simulations.js";
 import { phaseOf, sessionNumber } from "../course.js";
+import { stageTabs } from "./slides.js";
 
 export const levels = ["Foundations", "Workshop", "Applied"];
 export const phases = ["Briefing", "Learn", "See it", "Practise", "Debrief"];
@@ -127,7 +128,7 @@ export function renderModule(m, step, reference = false, register = null) {
   const routeFor = n => prefix + n + (reference ? "/reference" : "");
   main.innerHTML = '<article class="panel academy-stage">' +
     sessionHead(sessionKicker(m) + " · " + phases[step] + (m.role && m.role !== "All roles" ? " · " + esc(m.role) : ""), esc(m.title), "sessions#" + phaseOf(m).id,
-      '<div class="mission-stage-tabs">' + pageNav(phases.map((name, n) => navButton(routeFor(n), name, n === step)), "Mission stages") + "</div>") +
+      stageTabs(m, step, routeFor)) +
     "<button data-academy-depth>" + (academy.deep ? "Concise study view" : "Deep reference view") + '</button><button data-dv-input aria-pressed="false">Thaana input</button>' + content +
     (academy.deep && step !== 1 ? refs : "") + notes +
     '<div class="academy-steps">' + pageNav([step ? navButton(routeFor(step - 1), "Back") : "", navButton("academy/search", "Index"),

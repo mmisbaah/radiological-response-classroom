@@ -5,7 +5,7 @@
 // fresh cache and old ones are removed on activation.
 
 // BUILD:START
-const VERSION = "bf8190e196bc";
+const VERSION = "ee7d89b7b376";
 const PRECACHE = [
   "./",
   "css/classroom.css",
@@ -15,6 +15,8 @@ const PRECACHE = [
   "data/glossary.js",
   "data/lessons.js",
   "data/presentations.js",
+  "data/session-deck-index.js",
+  "data/session-deck-reviews.js",
   "data/simulations.js",
   "data/sources.js",
   "data/tabletop.js",
@@ -39,9 +41,12 @@ const PRECACHE = [
   "src/course.js",
   "src/dom.js",
   "src/main.js",
+  "src/reef.js",
   "src/register.js",
   "src/review-core.js",
   "src/router.js",
+  "src/session-decks.js",
+  "src/slide-ids.js",
   "src/store.js",
   "src/theme.js",
   "src/views/academy.js",
@@ -51,9 +56,10 @@ const PRECACHE = [
   "src/views/reference.js",
   "src/views/review.js",
   "src/views/simulations.js",
+  "src/views/slides.js",
   "src/views/tabletop.js"
 ];
-const ON_DEMAND = ["data/source-register.js","data/source-coverage-register.json"];
+const ON_DEMAND = ["data/source-register.js","data/source-coverage-register.json","data/session-decks/atoms.js"];
 // BUILD:END
 
 const CACHE = "rrc-" + VERSION;

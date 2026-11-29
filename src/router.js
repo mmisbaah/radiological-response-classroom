@@ -131,7 +131,7 @@ export function route(focus = true) {
       referencesView();
       break;
     case "review":
-      result = reviewView(value);
+      result = reviewView(value, sub);
       break;
     case "academy":
       if (value === "lessons") courseView(sub);
