@@ -32,10 +32,10 @@ export const REEF_SVG = `<svg class="reef-avatar" viewBox="0 0 64 64" aria-hidde
   </g>
 </svg>`;
 
-// The speech panel under each slide: label, explanation and an optional
-// "Remember" line.
-export function reefPanel(label, text, remember = "") {
-  return '<aside class="reef" aria-label="' + esc(GUIDE_NAME) + '"><div class="reef-who">' + REEF_SVG + "</div>" +
-    '<div class="reef-bubble"><div class="reef-h">' + esc(label) + '</div><p class="reef-text">' + esc(text) + "</p>" +
-    (remember ? '<p class="reef-r"><b>Remember</b> ' + esc(remember) + "</p>" : "") + "</div></aside>";
+// The guide's panel inside the slide: avatar and label on one line, then the
+// explanation, then an optional "Remember" line.
+export function reefPanel(label, text, remember = "", animate = true) {
+  return '<aside class="reef' + (animate ? " a-rise d2" : "") + '" aria-label="' + esc(GUIDE_NAME) + '"><div class="reef-h">' + REEF_SVG + "<span>" + esc(label) + "</span></div>" +
+    '<p class="reef-text">' + esc(text) + "</p>" +
+    (remember ? '<p class="reef-r"><b>Remember</b> ' + esc(remember) + "</p>" : "") + "</aside>";
 }

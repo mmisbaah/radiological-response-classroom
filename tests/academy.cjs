@@ -68,6 +68,7 @@ localStorage.setItem(LEGACY, JSON.stringify({
   const store = await mod("src/store.js");
   const { start } = await mod("src/app.js");
   const router = await mod("src/router.js");
+  const { activeTimers } = router;
   const { modules, rubricScore, rubric } = await mod("src/views/curriculum.js");
   const { searchAcademy, typeLabels, fullIndex, passedReadiness } = await mod("src/views/academy.js");
   const { lessonSlides, assessment } = await mod("src/views/lessons.js");
@@ -311,8 +312,46 @@ localStorage.setItem(LEGACY, JSON.stringify({
     assert.equal(store.academy.outputs["deck-" + id + "-" + q.id], String(q.a));
     assert.equal(main.querySelector("#deck-reef .reef-text").textContent, q.why);
     assert.ok(main.querySelector(".sl-fb.ok"));
-    assert.ok(main.querySelector("#deck-score").textContent.startsWith("★ 1 /"));
+    assert.ok(main.querySelector("#deck-score").textContent.startsWith("1 /"));
     assert.equal(store.academy.outputs["deck-pos-" + id], String(n));
+  });
+
+  await test("slides keep Dr Reef inside the stage, with the guide's controls and numbered thumbnails", async () => {
+    const id = modules()[0].id;
+    const slides = await loadDeck(id);
+    await go("academy/" + id + "/slides/0");
+    assert.ok(main.querySelector(".sl #deck-reef .reef .reef-h svg"), "guide panel inside the stage");
+    assert.ok(main.querySelector(".sl-cover .waves"), "cover wave art");
+    assert.ok(main.querySelector(".sl-cover .a-rise.d1"), "entrance animation");
+    const tools = [...main.querySelectorAll(".deck-tools .tools button")].map(b => b.textContent);
+    assert.deepEqual(tools, ["Replay animation", "Auto-play", "Full screen", "Presenter view"]);
+    assert.ok(main.querySelector(".deck-tools .score").textContent.includes("quick checks"));
+    assert.equal(main.querySelector(".thumbs [aria-current]").textContent, "1. " + slides[0].t);
+    const n = slides.findIndex(s => s.k === "points");
+    await go("academy/" + id + "/slides/" + n);
+    assert.equal(main.querySelector(".sl-top h3").textContent, slides[n].t);
+    assert.ok(main.querySelector(".sl-grid.side"), "Dr Reef beside the visual on content slides");
+
+    click(main.querySelector("[data-deck-replay]"));
+    assert.ok(main.querySelector("#deck-slide .reef"));
+    click(main.querySelector("[data-deck-auto]"));
+    assert.equal(main.querySelector("[data-deck-auto]").getAttribute("aria-pressed"), "true");
+    assert.ok(activeTimers().includes("deck-auto"), "auto-play schedules the next slide");
+    click(main.querySelector("[data-deck-auto]"));
+    assert.ok(!activeTimers().includes("deck-auto"));
+
+    click(main.querySelector("[data-deck-fs]"));
+    assert.ok(main.querySelector(".session-deck.pres"), "full screen fills the window");
+    click(main.querySelector("[data-deck-fs]"));
+    assert.ok(!main.querySelector(".session-deck.pres"));
+
+    click(main.querySelector("[data-deck-presenter]"));
+    assert.ok(main.querySelector(".pv .sp-notes .inotes"), "speaker notes");
+    assert.ok(main.querySelector(".pv-next .sl.still"), "next slide preview");
+    assert.equal(main.querySelector(".sp-notes dd").textContent, slides[n].r);
+    assert.ok(activeTimers().includes("deck-presenter"));
+    click(main.querySelector("[data-deck-presenter]"));
+    assert.ok(!main.querySelector(".pv"));
   });
 
   await test("slide review lists draft slides and records approvals as deck decisions", async () => {

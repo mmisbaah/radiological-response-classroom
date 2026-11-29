@@ -1,5 +1,10 @@
 // Session presentations: 25-30 slides per session, each explained by Dr Reef.
 // Route: #academy/<session-id>/slides/<n>
+//
+// Laid out like the Instructor Guide's class slides: a navy briefing-screen
+// stage with the title on top and Dr Reef's panel inside it, entrance
+// animations, then Previous / progress / Next, a tools row (replay, auto-play,
+// full screen, presenter view, quick-check score) and numbered thumbnails.
 
 import { main, esc, navButton, pageNav, panel, heading, loadingPanel, updateRegion } from "../dom.js";
 import { academy, save } from "../store.js";
@@ -7,13 +12,20 @@ import { phases, sessionHead, sessionKicker } from "./curriculum.js";
 import { sessionNumber, phaseOf } from "../course.js";
 import { loadDeck, deckIfLoaded, deckInfo, isApproved } from "../session-decks.js";
 import { reefPanel, GUIDE_NAME } from "../reef.js";
-import { navigate } from "../router.js";
+import { navigate, viewInterval, clearViewTimer } from "../router.js";
 
 export const slidesRoute = (id, n = 0) => "academy/" + id + "/slides/" + n;
 export const hasDeck = id => Boolean(deckInfo(id));
 const posKey = id => "deck-pos-" + id;
 const answerKey = (id, slideId) => "deck-" + id + "-" + slideId;
 export const lastSlide = id => Number(academy.outputs[posKey(id)] ?? 0) || 0;
+const pad = n => String(n).padStart(2, "0");
+
+// Presentation state that outlives a single slide render.
+const view = { id: null, auto: false, pres: false, presenter: false, t0: 0, ts: 0, shown: -1 };
+const PROJECTOR = "epr-projector";
+const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("epr-session-deck") : null;
+channel?.unref?.(); // never keep a non-browser runtime (tests) alive
 
 // Tabs shared with the five study stages: Slides first, then the stages.
 export function stageTabs(m, current, routeFor) {
@@ -24,49 +36,57 @@ export function stageTabs(m, current, routeFor) {
 
 // ---------- Slide kinds ----------
 
-const list = (items, cls = "sl-bul") => '<ol class="' + cls + '">' + items.map((b, i) => '<li><span class="n">' + String(i + 1).padStart(2, "0") + "</span><span>" + esc(b) + "</span></li>").join("") + "</ol>";
-const cards = items => '<div class="sl-cards n' + items.length + '">' + items.map(([h, t]) => "<div><b>" + esc(h) + "</b><span>" + esc(t) + "</span></div>").join("") + "</div>";
+const d = i => " d" + Math.min(i, 9);
+const WAVES = '<svg class="waves" viewBox="0 0 600 70" preserveAspectRatio="none" aria-hidden="true">' +
+  '<path class="w2" d="M0 34 Q75 14 150 34 T300 34 T450 34 T600 34 T750 34 T900 34 T1050 34 T1200 34 V70 H0Z"/>' +
+  '<path class="w1" d="M0 46 Q50 30 100 46 T200 46 T300 46 T400 46 T500 46 T600 46 T700 46 T800 46 T900 46 T1000 46 T1100 46 T1200 46 V70 H0Z"/></svg>';
+const tag = text => '<p class="sl-k a-rise">' + esc(text) + "</p>";
+const list = (items, cls = "sl-bul") => '<ol class="' + cls + '">' + items.map((b, i) => '<li class="a-rise' + d(i + 1) + '"><span class="n">' + pad(i + 1) + "</span><span>" + esc(b) + "</span></li>").join("") + "</ol>";
+const cards = items => '<div class="sl-cards n' + items.length + '">' + items.map(([h, t], i) => '<div class="a-pop' + d(i + 1) + '"><b>' + esc(h) + "</b><span>" + esc(t) + "</span></div>").join("") + "</div>";
 
 function slideBody(m, s, slides, index) {
   switch (s.k) {
     case "cover":
-      return '<div class="sl-cover"><p class="sl-k">Session ' + sessionNumber(m) + " · " + esc(m.title) + '</p><h2 class="sl-big">' + esc(s.t) + '</h2><p class="sl-sub">' + esc(s.sub) + '</p><span class="sl-bar"></span></div>';
+      return '<div class="sl-cover"><p class="sl-k a-rise">Session ' + sessionNumber(m) + " · " + "Phase " + phaseOf(m).n + " · " + esc(phaseOf(m).name) + '</p><h2 class="sl-big a-rise d1">' + esc(s.t) + '</h2><p class="sl-sub a-rise d2">' + esc(s.sub) + "</p>" + WAVES + "</div>";
     case "divider": {
       const part = slides.slice(0, index + 1).filter(x => x.k === "divider").length;
-      return '<div class="sl-div"><span class="sl-num">' + part + '</span><div><p class="sl-k">Part ' + part + "</p><h2>" + esc(s.t) + '</h2><p class="sl-sub">' + esc(s.sub) + "</p></div></div>";
+      return '<div class="sl-div"><span class="sl-num a-pop">' + part + '</span><div><p class="sl-k a-rise d1">Part ' + part + '</p><h2 class="a-rise d2">' + esc(s.t) + '</h2><p class="sl-sub a-rise d3">' + esc(s.sub) + "</p></div>" + WAVES + "</div>";
     }
-    case "agenda": case "points": case "recap":
-      return '<p class="sl-k">' + ({ agenda: "In this session", recap: "Key points" }[s.k] ?? "") + "</p><h2>" + esc(s.t) + "</h2>" + list(s.b);
+    case "agenda": case "recap":
+      return tag(s.k === "agenda" ? "In this session" : "Key points") + list(s.b);
+    case "points":
+      return list(s.b);
     case "cards":
-      return "<h2>" + esc(s.t) + "</h2>" + cards(s.c);
+      return cards(s.c);
     case "terms":
-      return '<p class="sl-k">Key terms</p><h2>' + esc(s.t) + '</h2><dl class="sl-terms">' + s.c.map(([term, meaning]) => "<div><dt>" + esc(term) + "</dt><dd>" + esc(meaning) + "</dd></div>").join("") + "</dl>";
+      return tag("Key terms") + '<dl class="sl-terms">' + s.c.map(([term, meaning], i) => '<div class="a-rise' + d(i + 1) + '"><dt>' + esc(term) + "</dt><dd>" + esc(meaning) + "</dd></div>").join("") + "</dl>";
     case "flow":
-      return "<h2>" + esc(s.t) + '</h2><ol class="sl-flow">' + s.s.map(([h, t], i) => '<li><span class="n">' + String(i + 1).padStart(2, "0") + "</span><b>" + esc(h) + "</b><span>" + esc(t) + "</span></li>").join("") + "</ol>";
+      return '<ol class="sl-flow n' + s.s.length + '">' + s.s.map(([h, t], i) => '<li class="a-left' + d(i + 1) + '"><span class="n">' + pad(i + 1) + "</span><b>" + esc(h) + "</b><span>" + esc(t) + "</span></li>").join("") + "</ol>";
     case "compare":
-      return "<h2>" + esc(s.t) + '</h2><div class="sl-cmp"><div class="no"><b>' + esc(s.l[0]) + "</b><ul>" + s.l[1].map(x => "<li>" + esc(x) + "</li>").join("") +
-        '</ul></div><div class="yes"><b>' + esc(s.rt[0]) + "</b><ul>" + s.rt[1].map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div></div>";
+      return '<div class="sl-cmp"><div class="no a-left d1"><b>' + esc(s.l[0]) + "</b><ul>" + s.l[1].map(x => "<li>" + esc(x) + "</li>").join("") +
+        '</ul></div><div class="yes a-right d2"><b>' + esc(s.rt[0]) + "</b><ul>" + s.rt[1].map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div></div>";
     case "scenario":
-      return '<p class="sl-k">Scenario · fictional</p><h2>' + esc(s.t) + '</h2><p class="sl-situ">' + esc(s.text) + '</p><p class="sl-ask"><b>Your call</b> ' + esc(s.ask) + "</p>";
+      return tag("Scenario · fictional") + '<p class="sl-situ a-rise d1">' + esc(s.text) + '</p><p class="sl-ask a-rise d3"><b>Your call</b> ' + esc(s.ask) + "</p>";
     case "key":
-      return '<p class="sl-k">Key idea</p><h2>' + esc(s.t) + '</h2><p class="sl-keybig">' + esc(s.big) + "</p>";
+      return tag("Key idea") + '<p class="sl-keybig a-pop d1">' + esc(s.big) + "</p>";
     case "quick": {
       const picked = academy.outputs[answerKey(m.id, s.id)];
       const done = picked !== undefined;
-      return '<p class="sl-k">Quick check</p><h2 class="sl-q">' + esc(s.t) + '</h2><div class="sl-opts">' +
-        s.o.map((o, i) => '<button data-deck-answer="' + i + '" data-slide-id="' + esc(s.id) + '" class="' + (done ? (i === s.a ? "right" : String(i) === picked ? "wrong" : "dim") : "") + '"' +
+      return '<div class="sl-quick"><h2 class="sl-q' + (done ? "" : " a-rise") + '">' + esc(s.t) + '</h2><div class="sl-opts">' +
+        s.o.map((o, i) => '<button data-deck-answer="' + i + '" data-slide-id="' + esc(s.id) + '" class="' + (done ? (i === s.a ? "right" : String(i) === picked ? "wrong" : "dim") : "a-rise" + d(i + 1)) + '"' +
           (done ? " disabled" : "") + '><b aria-hidden="true">' + "ABCD"[i] + "</b>" + esc(o) + "</button>").join("") + "</div>" +
-        (done ? '<p class="sl-fb ' + (String(s.a) === picked ? "ok" : "no") + '" role="status">' + (String(s.a) === picked ? "Correct." : "Not quite. The answer is " + "ABCD"[s.a] + ".") + " " + esc(GUIDE_NAME) + " explains below.</p>" : "");
+        (done ? '<p class="sl-fb a-pop ' + (String(s.a) === picked ? "ok" : "no") + '" role="status">' + (String(s.a) === picked ? "Correct." : "Not quite. The answer is " + "ABCD"[s.a] + ".") + " " + esc(GUIDE_NAME) + " explains below.</p>" : "") + "</div>";
     }
     default:
-      return "<h2>" + esc(s.t) + "</h2>";
+      return "";
   }
 }
 
-function reefFor(m, s) {
-  if (s.k !== "quick") return reefPanel(GUIDE_NAME + " explains", s.r, s.rem);
-  const done = academy.outputs[answerKey(m.id, s.id)] !== undefined;
-  return done ? reefPanel(GUIDE_NAME + " explains", s.why, s.rem) : reefPanel(GUIDE_NAME + "'s hint", s.hint);
+const answered = (m, s) => s.k === "quick" && academy.outputs[answerKey(m.id, s.id)] !== undefined;
+
+function reefFor(m, s, animate = true) {
+  if (s.k !== "quick") return reefPanel(GUIDE_NAME + " explains", s.r, s.rem, animate);
+  return answered(m, s) ? reefPanel(GUIDE_NAME + " explains", s.why, s.rem, animate) : reefPanel(GUIDE_NAME + "'s hint", s.hint, "", animate);
 }
 
 export function quickScore(m, slides) {
@@ -74,32 +94,114 @@ export function quickScore(m, slides) {
   return { right: quick.filter(s => academy.outputs[answerKey(m.id, s.id)] === String(s.a)).length, total: quick.length };
 }
 
-function slideFrame(m, slides, n) {
+// Dr Reef sits beside the visual on wide stages, except on slides that need the full width.
+const sideBySide = s => !["cover", "divider", "flow"].includes(s.k);
+
+function slideFrame(m, slides, n, { still = false, animate = true } = {}) {
   const s = slides[n];
   const draft = s.d && !isApproved(m.id, s.id);
-  return '<div class="sl k-' + s.k + '"><div class="sl-body">' + slideBody(m, s, slides, n) + "</div>" +
-    '<footer class="sl-foot"><span class="mark"><i></i>EPR classroom</span><span class="sess">Session ' + sessionNumber(m) + " · " + esc(m.title) + "</span>" +
-    (draft ? '<span class="sl-draft" title="New teaching content awaiting subject-matter expert review">Draft · pending SME review</span>' : "") +
-    '<span class="num">' + String(n + 1).padStart(2, "0") + " / " + slides.length + "</span></footer></div>";
+  const title = s.k === "cover" || s.k === "divider" ? "" : "<h3>" + esc(s.k === "quick" ? "Quick check" : s.t) + "</h3>";
+  return '<div class="sl k-' + s.k + (still ? " still" : "") + '" aria-roledescription="slide" aria-label="Slide ' + (n + 1) + " of " + slides.length + '">' +
+    '<div class="sl-top"><span class="num">' + pad(n + 1) + " / " + pad(slides.length) + "</span>" + title +
+    (draft ? '<span class="sl-draft" title="New teaching content awaiting subject-matter expert review">Draft · pending SME review</span>' : "") + "</div>" +
+    '<div class="sl-grid' + (sideBySide(s) ? " side" : "") + '"><div class="sl-body">' + slideBody(m, s, slides, n) + "</div>" +
+    (still ? "" : '<div id="deck-reef">' + reefFor(m, s, animate) + "</div>") + "</div></div>";
 }
+
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.2 6.8.8-5 4.6 1.3 6.7L12 17l-6 3.3 1.3-6.7-5-4.6 6.8-.8z"/></svg>';
+const scoreChip = (score, words = "") => score.total ? '<span class="score" title="Quick checks answered correctly">' + STAR + '<b id="deck-score">' + score.right + " / " + score.total + "</b>" + words + "</span>" : "";
+const progress = (n, total) => '<span class="prog" aria-hidden="true"><i class="w' + Math.round(((n + 1) / total) * 20) * 5 + '"></i></span>';
+const toggle = (attr, label, on) => "<button " + attr + (on ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + label + "</button>";
+
+function mainBar(m, slides, n, finish) {
+  return '<div class="deck-bar">' + (n ? navButton(slidesRoute(m.id, n - 1), "Previous") : "<button disabled>Previous</button>") + progress(n, slides.length) +
+    (finish ?? "") + (n + 1 < slides.length ? '<button class="primary" data-route="' + slidesRoute(m.id, n + 1) + '">Next</button>' : '<button class="primary" data-route="academy/' + m.id + '/0">Start the briefing</button>') + "</div>";
+}
+
+// ---------- Presenter view ----------
+
+const mmss = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return Math.floor(t / 60) + ":" + pad(t % 60); };
+
+function speakerNotes(m, s) {
+  const rows = [];
+  if (s.k === "quick") {
+    rows.push(["", "Ask the room", s.t]);
+    if (answered(m, s)) rows.push(["ans", "Answer", "ABCD"[s.a] + ". " + s.o[s.a]], ["", "Explain", s.why]);
+    else rows.push(["", "Hint if they're stuck", s.hint], ["warn", "Answer", "Unlocks after a response is chosen on the slide."]);
+  } else {
+    rows.push(["", "Say", s.r]);
+    if (s.k === "scenario") rows.push(["", "Ask the room", s.ask]);
+  }
+  if (s.rem) rows.push(["", "Remember", s.rem]);
+  if (s.d && !isApproved(m.id, s.id)) rows.push(["warn", "Draft", "New teaching content still awaiting subject-matter expert review."]);
+  return '<dl class="inotes">' + rows.map(([c, k, v]) => '<div class="' + c + '"><dt>' + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join("") + "</dl>";
+}
+
+function presenterMarkup(m, slides, n) {
+  const next = n + 1 < slides.length;
+  return '<div class="pv">' +
+    '<div class="pv-top"><div class="ttl"><span class="k">Presenter view · slide ' + (n + 1) + " of " + slides.length + "</span><b>Session " + sessionNumber(m) + " · " + esc(m.title) + "</b></div>" +
+      '<div class="pv-clock"><b id="pv-total">' + mmss(Date.now() - view.t0) + "</b><small>class time</small></div>" +
+      '<button data-deck-projector class="primary">Open projector window</button><button data-deck-pvreset>Restart timer</button><button data-deck-presenter class="on" aria-pressed="true">Exit presenter view</button></div>' +
+    '<div class="pv-main"><div class="sl-frame" id="deck-slide">' + slideFrame(m, slides, n) + "</div>" +
+      '<aside class="pv-side">' +
+        '<div class="panel pv-time"><span>On this slide <b id="pv-slide">' + mmss(Date.now() - view.ts) + "</b></span></div>" +
+        '<div class="panel sp-notes"><h3>Speaker notes</h3>' + speakerNotes(m, slides[n]) + "</div>" +
+        '<div class="panel"><p class="eyebrow">Next</p>' + (next ? '<div class="sl-frame pv-next">' + slideFrame(m, slides, n + 1, { still: true }) + "</div>" : "<p>That's the last slide. The briefing is next.</p>") + "</div>" +
+        '<p class="pv-help"><b>Open projector window</b>, move it to the projector screen and choose Full screen there. It follows this window, so the class sees the slide and not your notes. Don\'t use this view on a mirrored screen.</p>' +
+      "</aside></div>" + mainBar(m, slides, n, scoreChip(quickScore(m, slides))) + "</div>";
+}
+
+// ---------- The deck ----------
 
 function renderDeck(m, slides, rawSlide) {
   const n = Math.min(slides.length - 1, Math.max(0, /^\d+$/.test(rawSlide ?? "") ? Number(rawSlide) : 0));
+  if (view.id !== m.id) Object.assign(view, { id: m.id, auto: false, presenter: false, shown: -1 });
+  if (view.shown !== n) view.ts = Date.now();
+  view.shown = n;
   academy.outputs[posKey(m.id)] = String(n);
   save();
   const routeFor = stage => "academy/" + m.id + "/" + stage;
   const score = quickScore(m, slides);
-  main.innerHTML = '<article class="panel academy-stage session-deck c-' + phaseOf(m).id + '" data-session-deck="' + esc(m.id) + '" data-slide="' + n + '" data-total="' + slides.length + '">' +
-    sessionHead(sessionKicker(m) + " · Presentation", esc(m.title), "sessions", stageTabs(m, "slides", routeFor)) +
-    '<nav class="thumbs" aria-label="Slides">' + slides.map((s, i) => '<button data-route="' + slidesRoute(m.id, i) + '"' + (i === n ? ' aria-current="true"' : "") + "><b>" + String(i + 1).padStart(2, "0") + "</b> " + esc(s.t) + "</button>").join("") + "</nav>" +
+  const projector = window.name === PROJECTOR;
+  const body = view.presenter ? presenterMarkup(m, slides, n) :
     '<div class="sl-frame" id="deck-slide">' + slideFrame(m, slides, n) + "</div>" +
-    '<div class="deck-bar">' + (n ? navButton(slidesRoute(m.id, n - 1), "Previous") : "<button disabled>Previous</button>") +
-    '<span class="prog" aria-hidden="true"><i class="w' + Math.round(((n + 1) / slides.length) * 20) * 5 + '"></i></span>' +
-    (score.total ? '<span class="score" id="deck-score">★ ' + score.right + " / " + score.total + "</span>" : "") +
-    "<button data-fullscreen>Present</button>" +
-    (n + 1 < slides.length ? '<button class="primary" data-route="' + slidesRoute(m.id, n + 1) + '">Next</button>' : '<button class="primary" data-route="' + routeFor(0) + '">Start the briefing</button>') + "</div>" +
-    '<div id="deck-reef">' + reefFor(m, slides[n]) + "</div></article>";
+    mainBar(m, slides, n, view.pres ? scoreChip(score) + toggle("data-deck-fs", "Exit full screen", true) : "") +
+    '<div class="deck-bar deck-tools"><div class="tools"><button data-deck-replay>Replay animation</button>' +
+      toggle("data-deck-auto", view.auto ? "Auto-play on" : "Auto-play", view.auto) +
+      toggle("data-deck-fs", view.pres ? "Exit full screen" : "Full screen", view.pres) +
+      (projector ? "" : "<button data-deck-presenter>Presenter view</button>") + "</div>" +
+      scoreChip(score, " quick checks") + '<span class="hint">Arrow keys or swipe to move</span></div>' +
+    '<nav class="thumbs" aria-label="Slides">' + slides.map((s, i) => '<button data-route="' + slidesRoute(m.id, i) + '"' + (i === n ? ' aria-current="true"' : "") + ">" + (i + 1) + ". " + esc(s.k === "quick" ? "Quick check" : s.t) + "</button>").join("") + "</nav>";
+  main.innerHTML = '<article class="panel academy-stage session-deck c-' + phaseOf(m).id + (view.pres || projector ? " pres" : "") + (view.presenter ? " presenter" : "") + '" data-session-deck="' + esc(m.id) + '" data-slide="' + n + '" data-total="' + slides.length + '">' +
+    sessionHead(sessionKicker(m) + " · Presentation", esc(m.title), "sessions", stageTabs(m, "slides", routeFor)) +
+    '<div class="stage-wrap" id="stage-wrap">' + body + "</div></article>";
   main.querySelector('.thumbs [aria-current]')?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  if (view.presenter) {
+    viewInterval("deck-presenter", tickPresenter, 1000);
+    channel?.postMessage({ id: m.id, n });
+  }
+  scheduleAuto(m, slides, n);
+}
+
+function tickPresenter() {
+  const total = document.querySelector("#pv-total");
+  const slide = document.querySelector("#pv-slide");
+  if (!total) return clearViewTimer("deck-presenter");
+  total.textContent = mmss(Date.now() - view.t0);
+  if (slide) slide.textContent = mmss(Date.now() - view.ts);
+}
+
+// Auto-play waits long enough to read Dr Reef, and stops at an unanswered quick check or the last slide.
+function scheduleAuto(m, slides, n) {
+  clearViewTimer("deck-auto");
+  if (!view.auto || view.presenter) return;
+  const s = slides[n];
+  if (n + 1 >= slides.length) { view.auto = false; return; }
+  if (s.k === "quick" && !answered(m, s)) return;
+  const words = (s.k === "quick" ? s.why : s.r).split(/\s+/).length;
+  const ms = Math.min(20000, Math.max(7000, 3000 + words * 330));
+  viewInterval("deck-auto", () => { clearViewTimer("deck-auto"); if (main.querySelector('[data-session-deck="' + m.id + '"][data-slide="' + n + '"]')) navigate(slidesRoute(m.id, n + 1)); }, ms);
 }
 
 export function sessionSlidesView(m, rawSlide) {
@@ -119,6 +221,14 @@ export function sessionSlidesView(m, rawSlide) {
 
 // ---------- Events ----------
 
+function currentDeck(findModule) {
+  const deck = main.querySelector("[data-session-deck]");
+  if (!deck) return null;
+  const m = findModule(deck.dataset.sessionDeck);
+  const slides = m && deckIfLoaded(m.id);
+  return slides ? { deck, m, slides, n: Number(deck.dataset.slide) } : null;
+}
+
 function move(delta) {
   const deck = main.querySelector("[data-session-deck]");
   if (!deck) return false;
@@ -128,28 +238,66 @@ function move(delta) {
   return true;
 }
 
+function setFullScreen(on) {
+  view.pres = on;
+  try {
+    if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch?.(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
+  } catch { /* the in-page mode fills the window either way */ }
+}
+
 export function bindSlides(findModule) {
+  const rerender = () => { const c = currentDeck(findModule); if (c) renderDeck(c.m, c.slides, String(c.n)); };
   document.addEventListener("click", e => {
-    const b = e.target.closest("button[data-deck-answer]");
-    if (!b) return;
-    const deck = b.closest("[data-session-deck]");
-    const m = findModule(deck.dataset.sessionDeck);
-    const slides = deckIfLoaded(m.id);
-    if (!slides) return;
-    academy.outputs[answerKey(m.id, b.dataset.slideId)] = b.dataset.deckAnswer;
-    save();
-    const n = Number(deck.dataset.slide);
-    updateRegion("#deck-slide", slideFrame(m, slides, n));
-    updateRegion("#deck-reef", reefFor(m, slides[n]));
-    const score = quickScore(m, slides);
-    const chip = document.querySelector("#deck-score");
-    if (chip) chip.textContent = "★ " + score.right + " / " + score.total;
-    document.querySelector("#deck-reef .reef-text")?.setAttribute("tabindex", "-1");
-    document.querySelector("#deck-reef .reef-text")?.focus({ preventScroll: true });
+    const b = e.target.closest("button");
+    if (!b || !main.contains(b)) return;
+    const c = currentDeck(findModule);
+    if (!c) return;
+    const { m, slides, n } = c;
+    if (b.dataset.deckAnswer !== undefined) {
+      academy.outputs[answerKey(m.id, b.dataset.slideId)] = b.dataset.deckAnswer;
+      save();
+      updateRegion("#deck-slide", slideFrame(m, slides, n, { animate: false }));
+      const score = quickScore(m, slides);
+      document.querySelectorAll("#deck-score").forEach(el => (el.textContent = score.right + " / " + score.total));
+      if (view.presenter) updateRegion(".sp-notes", '<h3>Speaker notes</h3>' + speakerNotes(m, slides[n]));
+      document.querySelector("#deck-reef .reef-text")?.setAttribute("tabindex", "-1");
+      document.querySelector("#deck-reef .reef-text")?.focus({ preventScroll: true });
+      scheduleAuto(m, slides, n);
+    } else if (b.hasAttribute("data-deck-replay")) {
+      updateRegion("#deck-slide", slideFrame(m, slides, n));
+    } else if (b.hasAttribute("data-deck-auto")) {
+      view.auto = !view.auto;
+      rerender();
+    } else if (b.hasAttribute("data-deck-fs")) {
+      setFullScreen(!view.pres);
+      rerender();
+    } else if (b.hasAttribute("data-deck-presenter")) {
+      view.presenter = !view.presenter;
+      view.auto = false;
+      if (view.presenter) { setFullScreen(false); view.t0 = view.ts = Date.now(); }
+      rerender();
+    } else if (b.hasAttribute("data-deck-pvreset")) {
+      view.t0 = view.ts = Date.now();
+      tickPresenter();
+    } else if (b.hasAttribute("data-deck-projector")) {
+      window.open(location.href.split("#")[0] + "#" + slidesRoute(m.id, n), PROJECTOR);
+    }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && view.pres) { view.pres = false; rerender(); }
   });
   document.addEventListener("keydown", e => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input,textarea,select,[contenteditable]")) return;
+    if (!main.querySelector("[data-session-deck]")) return;
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && move(e.key === "ArrowLeft" ? -1 : 1)) e.preventDefault();
+    else if (e.key === "f" || e.key === "F") { setFullScreen(!view.pres); rerender(); }
+    else if (e.key === "Escape" && view.pres) { setFullScreen(false); rerender(); }
+  });
+  // A projector window follows the presenter view in another window.
+  channel?.addEventListener("message", ({ data }) => {
+    if (window.name !== PROJECTOR || view.presenter || !data?.id) return;
+    navigate(slidesRoute(String(data.id), Math.max(0, Number(data.n) || 0)));
   });
   let start = null;
   main.addEventListener("touchstart", e => {
