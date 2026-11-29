@@ -18,6 +18,14 @@ test.afterEach(async ({}, info) => {
   expect(consoleErrors.get(info.testId), "console errors").toEqual([]);
 });
 
+// Answer the Foundations readiness check in the page's own store so Workshop sessions open.
+const passReadiness = page => page.evaluate(async () => {
+  const base = location.href;
+  const [{ academy, save }, { readinessItems }] = await Promise.all([import(new URL("src/store.js", base).href), import(new URL("data/simulations.js", base).href)]);
+  readinessItems.forEach((q, i) => (academy.outputs["readiness-" + i] = String(q[2])));
+  save();
+});
+
 const noHorizontalOverflow = async page =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
@@ -108,6 +116,46 @@ test("touch placement, Thaana, search and portable MERIDIA", async ({ page, brow
   }
 });
 
+test("session presentations fit a phone, swipe, and Dr Reef explains quick checks", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator(".hero h1")).toBeVisible();
+  await passReadiness(page);
+  // One slide of every kind, across phases, without sideways scrolling.
+  for (const [id, n] of [["atoms", 0], ["goals", 2], ["framework", 12], ["interfaces", 3], ["monitoring", 14], ["meridia", 8], ["units", 25], ["island-brief", 7]]) {
+    await page.goto("./#academy/" + id + "/slides/" + n);
+    await expect(page.locator("[data-session-deck] .sl")).toBeVisible();
+    await expect(page.locator("#deck-reef .reef-text")).not.toBeEmpty();
+    await noHorizontalOverflow(page);
+  }
+  await page.goto("./#academy/roles/1");
+  await page.locator(".mission-stage-tabs").getByRole("button", { name: "Slides" }).tap();
+  await expect(page).toHaveURL(/#academy\/roles\/slides\/\d+$/);
+
+  await page.goto("./#academy/roles/slides/0");
+  const frame = page.locator("#deck-slide");
+  const box = await frame.boundingBox();
+  await page.evaluate(([x, y, w]) => {
+    const el = document.querySelector("#deck-slide .sl-body");
+    const touch = (type, cx) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === "touchend" ? [] : [new Touch({ identifier: 1, target: el, clientX: cx, clientY: y })], changedTouches: [new Touch({ identifier: 1, target: el, clientX: cx, clientY: y })] }));
+    touch("touchstart", x + w - 30);
+    touch("touchend", x + 30);
+  }, [box.x, box.y + box.height / 2, box.width]);
+  await expect(page).toHaveURL(/#academy\/roles\/slides\/1$/);
+
+  const quick = await page.evaluate(async () => {
+    const { loadDeck } = await import(new URL("src/session-decks.js", location.href).href);
+    const slides = await loadDeck("roles");
+    const n = slides.findIndex(s => s.k === "quick");
+    return { n, a: slides[n].a, hint: slides[n].hint, why: slides[n].why };
+  });
+  await page.goto("./#academy/roles/slides/" + quick.n);
+  await expect(page.locator("#deck-reef .reef-text")).toHaveText(quick.hint);
+  await page.locator('[data-deck-answer="' + quick.a + '"]').tap();
+  await expect(page.locator("#deck-reef .reef-text")).toHaveText(quick.why);
+  await expect(page.locator(".sl-fb.ok")).toBeVisible();
+  await noHorizontalOverflow(page);
+});
+
 test("service worker caches the classroom so it works offline", async ({ page, context }) => {
   await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -116,7 +164,7 @@ test("service worker caches the classroom so it works offline", async ({ page, c
     const names = await caches.keys();
     for (const name of names) {
       const cache = await caches.open(name);
-      if (await cache.match(new URL("data/source-register.js", location.href).href)) return true;
+      if (await cache.match(new URL("data/source-register.js", location.href).href) && await cache.match(new URL("data/session-decks/meridia.js", location.href).href)) return true;
     }
     return false;
   }), { timeout: 30000 }).toBe(true);
@@ -126,6 +174,8 @@ test("service worker caches the classroom so it works offline", async ({ page, c
   await expect(page.locator(".hero h1")).toBeVisible();
   await page.goto("./#academy/slides/2/5");
   await expect(page.locator("[data-deck]")).toBeVisible();
+  await page.goto("./#academy/units/slides/4");
+  await expect(page.locator("[data-session-deck] .reef-text")).toBeVisible();
   await page.goto("./#academy/search");
   await page.locator("#academy-query").fill("OIL");
   await expect(page.locator(".result-badge").first()).toBeVisible();

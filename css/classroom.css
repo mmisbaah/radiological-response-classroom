@@ -384,6 +384,7 @@ html.neu .result-badge { background: var(--ink); color: var(--paper); }
 .sl-bul li { display: grid; grid-template-columns: clamp(30px, 5cqw, 46px) 1fr; align-items: baseline; }
 .sl-bul .n, .sl-flow .n { font-family: var(--f-mono); font-size: .72em; color: var(--c, var(--s-brass)); filter: brightness(1.4); }
 .sl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: clamp(8px, 1.6cqw, 14px); }
+@container (min-width: 520px) { .sl-cards.n4 { grid-template-columns: repeat(2, 1fr); } }
 .sl-cards div, .sl-terms div { background: var(--s-panel); border: 1px solid var(--s-line); border-top: 4px solid var(--c, var(--s-brass)); border-radius: 10px; padding: clamp(10px, 1.8cqw, 16px); display: flex; flex-direction: column; gap: 4px; }
 .sl-cards b, .sl-terms dt { font-family: var(--f-display); font-weight: 700; font-size: clamp(1.05rem, 2.2cqw, 1.35rem); line-height: 1.1; }
 .sl-cards span, .sl-terms dd { color: var(--s-dim); font-size: clamp(.9rem, 1.8cqw, 1.05rem); line-height: 1.4; margin: 0; }
