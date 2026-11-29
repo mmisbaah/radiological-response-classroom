@@ -126,14 +126,24 @@ npm install
 npm test
 ```
 
-`npm test` runs four suites:
+`npm test` runs five suites:
 
 - `tests/academy.cjs`: the real ES modules in jsdom. Every route renders, legacy data migrates and malformed fields are dropped, progress round-trips through JSON and Markdown, scores add up, search results are categorised, unsafe strings are escaped, clocks stop when you leave their screen, and the generated files and offline cache list are current.
 - `tests/worker.test.mjs`: the sign-in Worker against the real migration (Node's SQLite stands in for D1). It covers setup, the gate, forged cookies, generic sign-in errors, cross-site form refusal, rate limiting, forced password change, admin-only screens, session revocation, last-admin protection and security headers.
 - `tests/audit.py`: an independent check of the master register's anchors, routes and flags.
 - `tests/mobile.spec.cjs`: Playwright at phone size, served over HTTP. It covers touch placement, Thaana input, search, progress export and import across browsers, the offline service worker, dark mode, legacy migration and the sign-off screen, and fails on any console error or sideways scroll.
 
-The first time, install the browser with `npx playwright install chromium`. GitHub Actions (`.github/workflows/ci.yml`) runs the build check and all four suites on every push and pull request.
+- `tests/a11y.spec.cjs`: axe-core scans 14 screens (home, sessions, presentations, slide decks including a quick check and a diagram, practice, toolkit, reference, glossary, sign-off) against WCAG 2.2 AA, in light and dark themes, at desktop and phone widths. Serious and critical violations fail the run; lesser ones are printed.
+
+The first time, install the browser with `npx playwright install chromium`.
+
+## CI, deploys and monitoring
+
+Three GitHub Actions workflows live in `.github/workflows/`:
+
+- **`ci.yml`** runs on every pull request and every push to `main`: the build check, then the five suites as separate steps, so a failure names the suite. After a push to `main` it also builds the 31 trainer decks (`.pptx`) and the PDF handouts and attaches them to the run as the `trainer-decks-pptx` and `handouts-pdf` artifacts (kept 30 days).
+- **`deploy.yml`** runs when CI passes on `main` (or by hand). It applies D1 migrations, stages the assets, deploys the Worker and checks that the sign-in page answers. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; without them it warns and deploys nothing. It will not deploy while any issue labelled `security` is open.
+- **`monitor.yml`** runs every Monday at 04:17 UTC (or by hand). `scripts/monitor.mjs` checks the live site and sign-in page, confirms the retired GitHub Pages copy returns 404, and tries every IAEA link in the course. A failure opens an issue labelled `monitor`, or comments on the open one. When the checks pass again, it closes that issue. Sites that refuse automated requests (403/429) are listed as unverified, not failed. Run it locally with `npm run monitor`.
 
 ## Privacy and storage
 
