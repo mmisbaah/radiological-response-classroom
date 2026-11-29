@@ -10,18 +10,14 @@ export const effectiveTheme = () =>
 
 export function applyTheme() {
   const root = document.documentElement;
-  if (academy.prefs.theme === "system") delete root.dataset.theme;
-  else root.dataset.theme = academy.prefs.theme;
   const dark = effectiveTheme() === "dark";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#07131a" : "#102b38");
-  const button = document.querySelector("[data-theme-toggle]");
-  if (button) {
+  // Light is the neumorphic theme shared with the other training hubs; dark is navy.
+  root.dataset.theme = dark ? "dark" : "light";
+  root.classList.toggle("neu", !dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#08101D" : "#E4E9F0");
+  for (const button of document.querySelectorAll("[data-theme-toggle]")) {
     button.setAttribute("aria-pressed", String(dark));
-    button.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-    const label = button.querySelector(".theme-label");
-    if (label) label.textContent = dark ? "Light mode" : "Dark mode";
-    const icon = button.querySelector(".theme-icon");
-    if (icon) icon.textContent = dark ? "☀" : "☾";
+    button.textContent = dark ? "Light theme" : "Dark theme";
   }
 }
 

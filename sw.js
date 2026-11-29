@@ -5,10 +5,11 @@
 // fresh cache and old ones are removed on activation.
 
 // BUILD:START
-const VERSION = "a7a0ad972a18";
+const VERSION = "bf8190e196bc";
 const PRECACHE = [
   "./",
   "css/classroom.css",
+  "css/fonts.css",
   "data/curriculum.js",
   "data/decks.js",
   "data/glossary.js",
@@ -19,6 +20,12 @@ const PRECACHE = [
   "data/tabletop.js",
   "data/toolkit.js",
   "data/visuals.js",
+  "fonts/barlow-condensed-600.woff2",
+  "fonts/barlow-condensed-700.woff2",
+  "fonts/ibm-plex-mono-500.woff2",
+  "fonts/ibm-plex-sans.woff2",
+  "fonts/noto-sans-thaana-thaana-400-normal.woff2",
+  "fonts/noto-sans-thaana-thaana-700-normal.woff2",
   "img/icon-192.png",
   "img/icon-512.png",
   "img/icon-maskable-512.png",
@@ -29,6 +36,7 @@ const PRECACHE = [
   "index.html",
   "manifest.webmanifest",
   "src/app.js",
+  "src/course.js",
   "src/dom.js",
   "src/main.js",
   "src/register.js",

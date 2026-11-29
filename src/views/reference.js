@@ -5,6 +5,12 @@ import { sources } from "../../data/sources.js";
 import { terms } from "../../data/glossary.js";
 import { main, esc, safeUrl, navButton, pageNav, heading, panel, updateRegion } from "../dom.js";
 
+// One Reference section, like the other hubs: guides, glossary, sources, quiz.
+const refTabs = active => '<header class="page-head"><p class="eyebrow">Reference</p><h1>' +
+  ({ reference: "IAEA guidance", terms: "Glossary", refs: "Sources", "toolkit/check": "Reference quiz" }[active]) + "</h1></header>" +
+  '<div class="ref-tabs">' + pageNav([["reference", "Guides"], ["terms", "Glossary"], ["refs", "Sources"], ["toolkit/check", "Quiz"]]
+    .map(([route, label]) => navButton(route, label, route === active)), "Reference sections") + "</div>";
+
 export const toolkitItem = id => toolkit.find(item => item[0] === id);
 
 export function toolLinks(ids) {
@@ -36,26 +42,26 @@ export function toolReference(id, requestedPage) {
         '<div class="callout"><strong>Workshop example</strong><p>' + example + "</p></div>";
     }
     main.innerHTML = panel(heading(category, title, question) + sections) + panel(body +
-      pageNav([navButton("toolkit", "All guides"),
+      pageNav([navButton("reference", "All guides"),
         current === "summary" ? navButton(prefix + (pages.length - 1), "Previous section") : current > 0 ? navButton(prefix + (current - 1), "Previous section") : "",
         current === "summary" ? "" : current < pages.length - 1 ? navButton(prefix + (current + 1), "Next section") : navButton(prefix + "summary", "Quick recap"),
         current === "summary" && index + 1 < toolkit.length ? navButton("toolkit/" + toolkit[index + 1][0], "Next guide") : ""], "Guide navigation") +
       "<details><summary>Original sources</summary><ul>" + refs.map(n => sourceLink(sources[n])).join("") + "</ul></details>");
     return;
   }
-  main.innerHTML = panel(heading("Official guidance", "Reference toolkit", "Open any guide to read its workshop-relevant guidance, worked examples and quick recap here.") +
+  main.innerHTML = refTabs("reference") + panel(heading("Official guidance", "Reference toolkit", "Open any guide to read its workshop-relevant guidance, worked examples and quick recap here.") +
     '<ul class="guide-index">' + toolkit.map(([key, title, category]) => "<li>" + navButton("toolkit/" + key, esc(title)) + "<small>" + esc(category) + "</small></li>").join("") + "</ul>" +
     pageNav([navButton("refs", "Source list"), navButton("toolkit/check", "Reference quiz")], "Reference navigation"));
 }
 
 export function referenceQuiz() {
-  main.innerHTML = panel(heading("Reference toolkit", "Check your understanding", "Which guide helps explain whether a measurement matches a protective-action trigger?") +
+  main.innerHTML = refTabs("toolkit/check") + panel(heading("Reference toolkit", "Check your understanding", "Which guide helps explain whether a measurement matches a protective-action trigger?") +
     '<div class="options"><button data-reference-answer="criteria">GSG-2</button><button data-reference-answer="public">GSG-14</button><button data-reference-answer="international">USIE</button></div><p id="tool-feedback" role="status" class="feedback"></p>' +
     navButton("toolkit", "Guide index"));
 }
 
 export function referencesView() {
-  main.innerHTML = '<div class="panel"><h1>Sources and further reading</h1><h2>Workshop materials</h2><ul>' +
+  main.innerHTML = refTabs("refs") + '<div class="panel"><h1>Sources and further reading</h1><h2>Workshop materials</h2><ul>' +
     "<li><strong>Day 1</strong> · EPR goals, framework, security threats, roles, interfaces, IAEA support and course logistics.</li>" +
     "<li><strong>Day 2</strong> · Hazard assessment, activation, plans, response facilities, initial priorities, worker protection, coordination and monitoring.</li>" +
     "<li><strong>Day 3</strong> · Monitoring, contamination management, evidence, drills, exercises and evaluation.</li>" +
@@ -76,7 +82,7 @@ function showTerms(query) {
 }
 
 export function glossaryView() {
-  main.innerHTML = '<div class="panel"><h1>Glossary</h1><label class="field">Find a term<input type="search" id="term-search" placeholder="Try dose or contamination"></label>' +
+  main.innerHTML = refTabs("terms") + '<div class="panel"><h1>Glossary</h1><label class="field">Find a term<input type="search" id="term-search" placeholder="Try dose or contamination"></label>' +
     '<p id="term-count" class="muted" role="status"></p><dl class="terms" id="term-list"></dl></div>';
   showTerms("");
 }

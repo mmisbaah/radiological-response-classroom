@@ -15,6 +15,11 @@ let started = false;
 
 function bindShell() {
   document.addEventListener("click", e => {
+    if (e.target.closest("[data-drawer-close]")) {
+      document.body.classList.remove("drawer-open");
+      document.querySelector("[data-drawer-toggle]")?.setAttribute("aria-expanded", "false");
+      return;
+    }
     // The skip link moves focus without touching the hash (the hash is the route).
     const skip = e.target.closest("a.skip");
     if (skip) {
@@ -29,11 +34,11 @@ function bindShell() {
       navigate(b.dataset.route ?? go ?? "toolkit/" + b.dataset.tool);
       return;
     }
-    if (b.hasAttribute("data-menu-toggle")) {
-      const header = b.closest("header");
-      const open = header.classList.toggle("menu-open");
+    // Phones: "More" opens the navigation rail as a drawer.
+    if (b.hasAttribute("data-drawer-toggle")) {
+      const open = document.body.classList.toggle("drawer-open");
       b.setAttribute("aria-expanded", String(open));
-      if (open) header.querySelector("nav button")?.focus();
+      if (open) document.querySelector("#nav button")?.focus();
       return;
     }
     if (b.hasAttribute("data-theme-toggle")) {
@@ -54,10 +59,9 @@ function bindShell() {
     }
   });
   document.addEventListener("keydown", e => {
-    const header = document.querySelector("header");
-    if (e.key === "Escape" && header?.classList.contains("menu-open")) {
-      header.classList.remove("menu-open");
-      const toggle = header.querySelector("[data-menu-toggle]");
+    if (e.key === "Escape" && document.body.classList.contains("drawer-open")) {
+      document.body.classList.remove("drawer-open");
+      const toggle = document.querySelector("[data-drawer-toggle]");
       toggle?.setAttribute("aria-expanded", "false");
       toggle?.focus();
     }

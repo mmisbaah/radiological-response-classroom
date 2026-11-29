@@ -4,7 +4,7 @@ import { games, branchFeedback, recoveries, soloRoles, localFlags, siteFunctions
 import { injects } from "../../data/tabletop.js";
 import { main, esc, navButton, pageNav, heading, tag, updateRegion, setStatus } from "../dom.js";
 import { academy, save } from "../store.js";
-import { modules, rubric } from "./curriculum.js";
+import { modules, rubric, sessionHead, sessionKicker } from "./curriculum.js";
 import { academyMap } from "./academy.js";
 import { viewInterval, clearViewTimer } from "../router.js";
 
@@ -126,10 +126,10 @@ export function gameView(id) {
       ["press-english", "Revised English update"], ["press-dhivehi", "Revised Dhivehi update"]],
     island: [["island-output", "Inter-island handover with verification owners"]]
   }[id];
+  const module = modules().find(m => m.game === id);
   const fieldsMarkup = fields.map(([key, label]) => '<label class="field">' + label +
     "<textarea " + (key.endsWith("dhivehi") ? 'lang="dv" dir="rtl" data-native-direction="rtl" ' : 'dir="auto" ') + 'data-academy-output="' + key + '">' + esc(academy.outputs[key]) + "</textarea></label>").join("");
-  const module = modules().find(m => m.game === id);
-  main.innerHTML = '<article class="panel academy-stage">' + heading("Decision simulation", title) +
+  main.innerHTML = '<article class="panel academy-stage">' + sessionHead((module ? sessionKicker(module) + " · " : "") + "Decision simulation", title, module ? "academy/" + module.id + "/3" : "sessions") +
     tag("Fictional Scenario Assumption", brief) + '<button data-dv-input aria-pressed="false">Thaana input</button><h2>Inspect evidence</h2><div class="academy-visual">' +
     evidence.map(([label, value]) => "<details><summary>" + esc(label) + "</summary><p>" + esc(value) + "</p></details>").join("") + "</div>" +
     '<div id="game-play">' + playMarkup(id, state) + "</div><h2>Record your output</h2>" + fieldsMarkup +
@@ -164,7 +164,8 @@ export function meridiaView() {
   const [title, situation, model, gaps] = injects[n];
   const release = state.until ?? 0;
   const waiting = release > Date.now();
-  main.innerHTML = '<article class="panel academy-stage">' + heading("Solo capstone", "MERIDIA · " + title) +
+  const capstone = modules().find(m => m.id === "meridia");
+  main.innerHTML = '<article class="panel academy-stage">' + sessionHead((capstone ? sessionKicker(capstone) + " · " : "") + "Solo capstone", "MERIDIA · " + title, "academy/meridia/3") +
     '<button data-dv-input aria-pressed="false">Thaana input</button><label class="field">Your role<select id="solo-role" ' + (state.commit0 ? "disabled" : "") + "><option>Choose role</option>" +
     Object.keys(soloRoles).map(r => "<option " + (r === state.role ? "selected" : "") + ">" + r + "</option>").join("") + "</select></label>" +
     '<label class="field"><span>Optional delay between updates</span><select id="solo-delay"><option value="0">No clock</option><option value="60" ' + (state.delay === 60 ? "selected" : "") + ">60 seconds</option></select></label>" +

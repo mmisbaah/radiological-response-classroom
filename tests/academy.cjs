@@ -194,17 +194,50 @@ localStorage.setItem(LEGACY, JSON.stringify({
     }
     await go("mission-board");
     assert.equal(location.hash, "");
-    assert.ok(main.querySelector(".launch-hero"));
+    assert.ok(main.querySelector(".hero"));
   });
 
-  await test("home screen shows continue/start, level progress and quick access", async () => {
+  await test("home is a course launchpad: phase strip, continue button and the current phase's sessions", async () => {
     await go("");
-    assert.ok(main.querySelector(".continue-card [data-route]"));
-    assert.equal(main.querySelectorAll(".level-card").length, 3);
-    for (const route of ["academy/search", "academy/game/meridia", "academy/progress"]) assert.ok(main.querySelector('.quick-grid [data-route="' + route + '"]'), route);
+    const { PHASES, sessionsInPhase } = await mod("src/course.js");
+    assert.equal(main.querySelectorAll(".hero .phase-strip button").length, PHASES.length);
+    assert.ok(main.querySelector(".quick button.primary[data-route]"));
+    assert.ok(main.querySelectorAll(".mod-card[data-session]").length >= 1);
+    assert.equal(PHASES.reduce((n, p) => n + sessionsInPhase(p).length, 0), modules().length, "every session belongs to one phase");
     const summary = progressSummary();
     assert.ok(summary.percent >= 0 && summary.percent <= 100);
     assert.equal(summary.byLevel.reduce((n, l) => n + l.total, 0), modules().length);
+  });
+
+  await test("sessions are numbered 01–31 and the course plan lists every session and lesson deck", async () => {
+    const { sessionNumber, phaseOf } = await mod("src/course.js");
+    assert.deepEqual(modules().map(sessionNumber), modules().map((_, i) => String(i + 1).padStart(2, "0")));
+    for (const m of modules()) if (m.level === 1) assert.match(phaseOf(m).id, /^day[1-4]$/, m.id);
+    await go("sessions");
+    assert.equal(main.querySelectorAll(".mod-card[data-session]").length, modules().length);
+    await go("plan");
+    // Day groupings come from the workshop; the monitoring lesson belongs to both Day 2 and Day 3.
+    assert.equal(main.querySelectorAll("td.num").length, modules().length + courseGroups.reduce((n, [, ids]) => n + ids.length, 0));
+    await go("sessions#day2");
+    assert.ok(main.querySelector("#phase-day2"));
+  });
+
+  await test("navigation highlights the right section in the rail and the bottom tabs", async () => {
+    for (const [path, section] of [["", "home"], ["sessions", "sessions"], ["plan", "plan"], ["academy/atoms/1", "sessions"], ["academy/slides/0/0", "academy/lessons/0"], ["terms", "reference"], ["practice", "practice"], ["academy/search", "academy/search"]]) {
+      await go(path);
+      const current = [...document.querySelectorAll("[data-go][aria-current]")].map(b => b.dataset.go);
+      assert.ok(current.length >= 1 && current.every(c => c === section), path + " → " + current);
+    }
+  });
+
+  await test("session screens carry the course header with phase, session number and stage", async () => {
+    await go("academy/units/1");
+    const head = main.querySelector(".session-head");
+    assert.ok(head);
+    assert.match(head.querySelector(".k").textContent, /Phase 1 · Foundations · Session \d\d · Learn/);
+    assert.ok(head.querySelector('.x[data-route^="sessions"]'));
+    await go("academy/game/alert");
+    assert.ok(main.querySelector(".session-head .k").textContent.includes("Decision simulation"));
   });
 
   await test("Workshop modules follow the deck order and every deck has a module", () => {

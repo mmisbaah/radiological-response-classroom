@@ -1,8 +1,18 @@
 # Radiological Response Classroom
 
-A static, offline-capable classroom for radiological emergency preparedness and response, built around an IAEA workshop. It has a guided path (Foundations → Workshop → Applied), the ten original workshop lessons with slide decks, decision simulations, a solo MERIDIA capstone and a facilitated MERIDIA tabletop.
+A course in radiological emergency preparedness and response, built around an IAEA workshop and laid out like the other MellowPilot training hubs (Instructor Guide, Leadership Lab).
 
-There is no build step for the app and no backend. The browser loads `index.html`, which loads native ES modules from `src/`. Progress stays in the learner's browser; **Progress and notes** exports it.
+- **Six phases:** Foundations, the four workshop days, and Apply. Workshop sessions sit on the day their source deck was taught.
+- **31 numbered sessions.** Each runs in five stages: Briefing, Learn, See it, Practise and Debrief, with a rubric.
+- **A course plan** with each day's sessions, activities, source decks and lesson presentations.
+- **The ten original workshop presentations** (328 slides), each ending in a mastery challenge.
+- **Decision simulations, a solo MERIDIA capstone and a facilitated MERIDIA tabletop.**
+- **A Reference section:** IAEA guides, glossary, sources and a quiz.
+- **A searchable index** of all 651 workshop pages.
+
+The look is the hubs' shared design system: a neumorphic light theme and a navy dark theme, with Barlow Condensed headings, IBM Plex body text, brass as the accent and a colour per phase. Navigation is a left rail on desktop, and a top bar, bottom tabs and a drawer on phones. The fonts are served locally (`fonts/`, SIL Open Font License).
+
+There is no build step for the app and no backend beyond the sign-in Worker. The browser loads `index.html`, which loads native ES modules from `src/`. Progress stays in the learner's browser; **Progress and notes** exports it.
 
 ## Run it
 
@@ -49,14 +59,15 @@ The app itself stays static and runs on any HTTP server, but only the Worker add
 | Path | What it holds |
 |---|---|
 | `index.html` | Page shell, header, theme bootstrap, one `<script type="module">` |
-| `css/classroom.css` | All styles. Colours are tokens with light and dark themes |
+| `css/classroom.css`, `css/fonts.css`, `fonts/` | Hub design system: tokens, neumorphic light and navy dark themes, local fonts |
+| `src/course.js` | Course structure: the six phases, session numbering, activities and status |
 | `src/main.js` | Entry point: starts the app, registers the service worker |
 | `src/app.js` | Document-level event wiring, header menu, theme toggle |
 | `src/router.js` | Hash router, per-view timers, redirects for retired routes, lazy-register helper |
 | `src/store.js` | The single `localStorage` store, validation, legacy migration, export/import |
 | `src/register.js` | Loads the source register on demand with `import()` |
 | `src/review-core.js` | Verification rules shared by the sign-off screen and the CLI |
-| `src/views/*.js` | Screens: home, guided-path missions, workshop lessons and slides, simulations, tabletop, reference toolkit, search, review |
+| `src/views/*.js` | Screens: course home, sessions, course plan, session stages, workshop presentations, simulations, tabletop, reference, search, review |
 | `data/*.js` | Course content as readable ES modules (lessons, slides, toolkit, glossary, simulations, tabletop) |
 | `data/source-coverage-register.json` | **Master** source register: one record per workshop slide (651 pages) |
 | `data/source-register.js`, `data/decks.js` | Generated from the master. Do not edit |

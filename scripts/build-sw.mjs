@@ -27,6 +27,7 @@ export function precacheList() {
     "index.html",
     "manifest.webmanifest",
     ...walk("css"),
+    ...walk("fonts").filter(f => f.endsWith(".woff2")),
     ...walk("src"),
     ...walk("data").filter(f => f.endsWith(".js") && !ON_DEMAND.includes(f)),
     ...walk("img")

@@ -21,26 +21,31 @@ test.afterEach(async ({}, info) => {
 const noHorizontalOverflow = async page =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
-test("first load: modules only, no source register, single-row header, no overflow", async ({ page }) => {
+test("first load: modules only, no source register, course shell with bottom tabs and drawer", async ({ page }) => {
   const requests = [];
   page.on("request", request => requests.push(new URL(request.url()).pathname));
   await page.goto("./");
-  await expect(page.locator(".launch-hero h1")).toBeVisible();
+  await expect(page.locator(".hero h1")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start from zero" })).toBeVisible();
   expect(requests.some(p => p.endsWith("/src/main.js"))).toBe(true);
   expect(requests.some(p => p.includes("source-register"))).toBe(false);
+  expect(requests.some(p => p.endsWith("/fonts/barlow-condensed-700.woff2"))).toBe(true);
 
-  const header = await page.locator("header").boundingBox();
-  expect(header.height).toBeLessThan(80);
-  await expect(page.locator("#main-nav")).toBeHidden();
-  await page.getByRole("button", { name: "Menu" }).tap();
-  await expect(page.locator("#main-nav")).toBeVisible();
-  await page.locator("#main-nav").getByRole("button", { name: "Glossary" }).tap();
-  await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
-  await expect(page.locator("#main-nav")).toBeHidden();
+  const topbar = await page.locator(".topbar").boundingBox();
+  expect(topbar.height).toBeLessThan(80);
+  await expect(page.locator(".tabs")).toBeVisible();
+  await expect(page.locator("#rail")).not.toBeInViewport();
+  await page.locator(".tabs").getByRole("button", { name: "Sessions" }).tap();
+  await expect(page.getByRole("heading", { name: "Sessions", level: 1 })).toBeVisible();
+  await expect(page.locator('.tabs [data-go="sessions"]')).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "More" }).tap();
+  await expect(page.locator("#rail")).toBeInViewport();
+  await page.locator("#nav").getByRole("button", { name: "Reference" }).tap();
+  await expect(page.getByRole("heading", { name: "IAEA guidance" })).toBeVisible();
+  await expect(page.locator("#rail")).not.toBeInViewport();
   expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)).toBe("none");
 
-  for (const route of ["", "#academy/atoms/1", "#academy/slides/4/3", "#practice/0/2", "#toolkit/criteria/0", "#academy/game/site"]) {
+  for (const route of ["", "#sessions", "#plan", "#academy/atoms/1", "#academy/slides/4/3", "#practice/0/2", "#toolkit/criteria/0", "#academy/game/site", "#review/d1-goals"]) {
     await page.goto("./" + route);
     await page.waitForSelector("#main > *");
     await noHorizontalOverflow(page);
@@ -118,7 +123,7 @@ test("service worker caches the classroom so it works offline", async ({ page, c
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator(".launch-hero h1")).toBeVisible();
+  await expect(page.locator(".hero h1")).toBeVisible();
   await page.goto("./#academy/slides/2/5");
   await expect(page.locator("[data-deck]")).toBeVisible();
   await page.goto("./#academy/search");
@@ -134,12 +139,16 @@ test("dark mode follows the system and the toggle persists", async ({ browser })
   const page = await context.newPage();
   await page.goto("./");
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(await background()).toBe("rgb(12, 26, 33)");
-  await page.getByRole("button", { name: "Switch to light mode" }).tap();
-  expect(await background()).toBe("rgb(238, 243, 244)");
+  // Navy dark theme, as in the other training hubs.
+  expect(await background()).toBe("rgb(12, 20, 34)");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("neu"))).toBe(false);
+  await page.locator(".topbar").getByRole("button", { name: "Light theme" }).tap();
+  // Neumorphic light theme.
+  expect(await background()).toBe("rgb(228, 233, 240)");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("neu"))).toBe(true);
   await page.reload();
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
-  expect(await background()).toBe("rgb(238, 243, 244)");
+  expect(await background()).toBe("rgb(228, 233, 240)");
   await context.close();
 });
 

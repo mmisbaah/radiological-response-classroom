@@ -1,45 +1,71 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="neu">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Radiological Response Classroom</title>
-  <meta name="description" content="A beginner's course on radiological emergency preparedness and response, with a MERIDIA tabletop exercise.">
-  <meta name="theme-color" content="#102b38">
+  <meta name="description" content="A course in radiological emergency preparedness and response: six phases, 31 sessions, workshop presentations and the MERIDIA tabletop.">
+  <meta name="theme-color" content="#13223F">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icon-192.png">
+  <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/classroom.css">
   <script>
-    // Apply a saved theme before the first paint so the page never flashes.
-    try {
-      var saved = JSON.parse(localStorage.getItem("radiological-academy-v1") || "null");
-      var theme = saved && saved.prefs && saved.prefs.theme;
-      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-    } catch (error) {}
+    // Apply the saved theme before the first paint so the page never flashes the wrong one.
+    (function () {
+      var theme = null;
+      try {
+        var saved = JSON.parse(localStorage.getItem("radiological-academy-v1") || "null");
+        theme = saved && saved.prefs && saved.prefs.theme;
+      } catch (error) {}
+      var dark = theme === "dark" || (theme !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      document.documentElement.classList.toggle("neu", !dark);
+    })();
   </script>
   <script type="module" src="src/main.js"></script>
 </head>
 <body>
   <noscript><p class="file-warning">This classroom needs JavaScript to display lessons and exercises.</p></noscript>
   <a class="skip" href="#main">Skip to content</a>
-  <header>
-    <div class="shell">
-      <span class="brand"><span class="brand-full">Radiological Response Classroom</span><span class="brand-short">Radiological Classroom</span></span>
-      <div class="header-tools">
-        <nav id="main-nav" aria-label="Main navigation">
-          <button data-go="home">Course</button>
-          <button data-go="practice">Tabletop</button>
-          <button data-go="terms">Glossary</button>
-          <button data-go="toolkit">Reference toolkit</button>
-        </nav>
-        <button class="theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to dark mode"><span class="theme-icon" aria-hidden="true">☾</span> <span class="theme-label">Dark mode</span></button>
-        <button class="menu-toggle" data-menu-toggle aria-expanded="false" aria-controls="main-nav">Menu</button>
-      </div>
+  <aside class="rail" id="rail" aria-label="Main navigation">
+    <div class="brand"><b>Radiological<br>Response</b><span>EPR classroom</span></div>
+    <nav class="nav" id="nav" aria-label="Course">
+      <span class="group">Course</span>
+      <button data-go="home">Home</button>
+      <button data-go="sessions">Sessions <span class="count">31</span></button>
+      <button data-go="plan">Course plan</button>
+      <button data-go="academy/lessons/0">Presentations <span class="count">10</span></button>
+      <span class="group">Practise</span>
+      <button data-go="practice">MERIDIA tabletop</button>
+      <button data-go="reference">Reference</button>
+      <button data-go="academy/search">Search</button>
+      <span class="group">Your record</span>
+      <button data-go="academy/progress">Progress and notes</button>
+      <button data-go="academy/audit">Source verification</button>
+    </nav>
+    <div class="rail-foot">
+      <div id="account-slot"></div>
+      <button class="theme-btn" type="button" data-theme-toggle aria-pressed="false">Dark theme</button>
     </div>
+  </aside>
+  <header class="topbar">
+    <div><b>Radiological Response</b><small>EPR classroom</small></div>
+    <button class="theme-btn" type="button" data-theme-toggle aria-pressed="false">Dark theme</button>
   </header>
-  <main class="shell" id="main" tabindex="-1"></main>
-  <footer class="shell"><small>Workshop study aid. In an actual incident, follow approved plans, incident command and qualified radiological advice.</small></footer>
+  <main><div class="wrap" id="main" tabindex="-1"></div></main>
+  <footer><div class="inner">Workshop study aid. In an actual incident, follow approved plans, incident command and qualified radiological advice.</div></footer>
+  <nav class="tabs" aria-label="Main navigation">
+    <button data-go="home">Home</button>
+    <button data-go="sessions">Sessions</button>
+    <button data-go="plan">Plan</button>
+    <button data-go="reference">Reference</button>
+    <button data-drawer-toggle aria-controls="rail" aria-expanded="false">More</button>
+  </nav>
+  <div class="scrim" data-drawer-close></div>
   <script>
     // ES modules and the offline cache only work when the page is served over HTTP(S).
     if (location.protocol === "file:") {

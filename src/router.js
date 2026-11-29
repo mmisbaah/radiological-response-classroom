@@ -3,7 +3,7 @@
 
 import { main, panel, heading, loadingPanel } from "./dom.js";
 import { loadRegister, registerIfLoaded } from "./register.js";
-import { homeView } from "./views/home.js";
+import { homeView, sessionsView, coursePlanView } from "./views/home.js";
 import { courseView, lessonView, presentationView, leavePresentation } from "./views/lessons.js";
 import { practiceView, instructorView, tabletopTick } from "./views/tabletop.js";
 import { toolReference, referenceQuiz, glossaryView, referencesView } from "./views/reference.js";
@@ -50,7 +50,19 @@ export function legacyRedirect(path) {
   }
 }
 
-const sectionFor = place => ({ practice: "practice", terms: "terms", toolkit: "toolkit", refs: "toolkit" }[place] ?? "home");
+// Which navigation item (rail and bottom tabs) a route belongs to.
+export function sectionFor(place, value) {
+  if (!place) return "home";
+  if (["sessions", "plan", "practice"].includes(place)) return place;
+  if (["toolkit", "terms", "refs", "reference"].includes(place)) return "reference";
+  if (place === "review") return "academy/audit";
+  if (place === "academy") {
+    if (["lessons", "lesson", "slides"].includes(value)) return "academy/lessons/0";
+    if (["search", "progress", "audit"].includes(value)) return "academy/" + value;
+    return "sessions";
+  }
+  return "home";
+}
 
 // Screens that need the lazily loaded source register call this. It renders a
 // short loading state the first time, then the real view, unless the learner
@@ -79,13 +91,16 @@ export function route(focus = true) {
     path = redirected;
     history.replaceState(null, "", redirected ? "#" + redirected : location.pathname + location.search);
   }
+  // An in-page anchor (e.g. #sessions#day2) is not part of the route.
+  path = path.split("#")[0];
   const [place, value, sub, extra] = path.split("/");
-  document.querySelectorAll("header [data-go]").forEach(button => {
-    if (button.dataset.go === sectionFor(place)) button.setAttribute("aria-current", "page");
+  const section = sectionFor(place, value);
+  document.querySelectorAll("[data-go]").forEach(button => {
+    if (button.dataset.go === section) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
-  document.querySelector("header")?.classList.remove("menu-open");
-  document.querySelector("[data-menu-toggle]")?.setAttribute("aria-expanded", "false");
+  document.body.classList.remove("drawer-open");
+  document.querySelector("[data-drawer-toggle]")?.setAttribute("aria-expanded", "false");
   if (!(place === "academy" && value === "slides")) leavePresentation();
 
   let result;
@@ -99,6 +114,15 @@ export function route(focus = true) {
     case "toolkit":
       if (value === "check") referenceQuiz();
       else toolReference(value, sub);
+      break;
+    case "sessions":
+      sessionsView();
+      break;
+    case "plan":
+      coursePlanView();
+      break;
+    case "reference":
+      toolReference();
       break;
     case "terms":
       glossaryView();
