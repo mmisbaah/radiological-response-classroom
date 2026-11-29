@@ -17,6 +17,7 @@ import { homeView } from "./home.js";
 import { auditView } from "./review.js";
 import { applyTheme } from "../theme.js";
 import { route, withRegister } from "../router.js";
+import { sessionSlidesView } from "./slides.js";
 
 // ---------- Mission map ----------
 
@@ -163,6 +164,7 @@ export function academyRoute(id, step, sourcePage) {
   if (id === "game") return gameView(step);
   const m = findModule(id);
   if (!m) return homeView();
+  if (step === "slides") return m.level > 0 && !passedReadiness() ? readinessView() : sessionSlidesView(m, sourcePage);
   if (m.level > 0 && !sourcePage && !passedReadiness()) return readinessView();
   if (sourcePage) academy.deep = true;
   const stage = /^[0-4]$/.test(step ?? "") ? Number(step) : 0;

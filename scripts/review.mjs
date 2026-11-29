@@ -15,7 +15,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readMaster, validateRegister, buildRegisterOutputs, writeOrCheck } from "./build-register.mjs";
 import { buildServiceWorker } from "./build-sw.mjs";
-import { applyReview, summarize, isVerified, validateDecisions, slideKey, FLAGS, DECISIONS_FORMAT } from "../src/review-core.js";
+import { applyReview, applySlideApprovals, summarize, isVerified, validateDecisions, slideKey, FLAGS, DECISIONS_FORMAT } from "../src/review-core.js";
+import { buildSessionDecks } from "./build-session-decks.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MASTER = join(root, "data/source-coverage-register.json");
@@ -62,12 +63,14 @@ function fromFullRegister(incoming, master) {
   return reviews;
 }
 
-function apply(register, file) {
+async function apply(register, file) {
   if (!file) throw Error("Usage: node scripts/review.mjs apply <review-decisions.json | source-coverage-register.json>");
   const incoming = JSON.parse(readFileSync(resolve(file), "utf8"));
   const reviews = incoming.format === DECISIONS_FORMAT ? validateDecisions(incoming) : Array.isArray(incoming.decks) ? fromFullRegister(incoming, register) : null;
   if (!reviews) throw Error("Expected a review decisions file or a source coverage register.");
   const known = new Set(register.decks.flatMap(d => d.slides.map(s => slideKey(d, s))));
+  const { decks } = await buildSessionDecks({ check: true });
+  for (const [id, slides] of Object.entries(decks)) for (const s of slides) known.add("deck-" + id + "--" + s.id);
   const unknown = Object.keys(reviews).filter(key => !known.has(key));
   if (unknown.length) throw Error("These pages are not in the master register: " + unknown.slice(0, 10).join(", "));
   const before = summarize(register);
@@ -75,10 +78,15 @@ function apply(register, file) {
   const problems = validateRegister(updated);
   if (problems.length) throw Error("The merged register is invalid:\n  " + problems.slice(0, 10).join("\n  "));
   writeFileSync(MASTER, JSON.stringify(updated, null, 2) + "\n");
+  const approvalsPath = join(root, "data/session-deck-reviews.json");
+  const slideResult = applySlideApprovals(JSON.parse(readFileSync(approvalsPath, "utf8")), reviews);
+  if (slideResult.changed) writeFileSync(approvalsPath, JSON.stringify(slideResult.approvals, null, 2) + "\n");
+  await buildSessionDecks();
   writeOrCheck(buildRegisterOutputs(updated), false);
   const sw = buildServiceWorker();
   if (sw.current !== sw.next) writeFileSync(join(root, "sw.js"), sw.next);
   const after = summarize(updated);
+  if (slideResult.changed) console.log("Recorded " + slideResult.changed + " session-slide decisions in data/session-deck-reviews.json.");
   console.log("Applied " + changed + " page decisions. Fully verified: " + before.verified + " → " + after.verified + " of " + after.pages +
     "; visual reviews pending: " + before.visualPending + " → " + after.visualPending + ".\nRegenerated the browser register, the Markdown audit table and sw.js. Review the diff, then commit.");
 }
@@ -87,7 +95,7 @@ try {
   const register = readMaster();
   if (command === "status") status(register);
   else if (command === "pending") pending(register, arg);
-  else if (command === "apply") apply(register, arg);
+  else if (command === "apply") await apply(register, arg);
   else {
     console.log("Usage:\n  node scripts/review.mjs status\n  node scripts/review.mjs pending [deck-id]\n  node scripts/review.mjs apply <file.json>");
     process.exit(command ? 1 : 0);

@@ -5,7 +5,7 @@
 // fresh cache and old ones are removed on activation.
 
 // BUILD:START
-const VERSION = "bf8190e196bc";
+const VERSION = "21b3186f03e5";
 const PRECACHE = [
   "./",
   "css/classroom.css",
@@ -15,6 +15,8 @@ const PRECACHE = [
   "data/glossary.js",
   "data/lessons.js",
   "data/presentations.js",
+  "data/session-deck-index.js",
+  "data/session-deck-reviews.js",
   "data/simulations.js",
   "data/sources.js",
   "data/tabletop.js",
@@ -39,9 +41,12 @@ const PRECACHE = [
   "src/course.js",
   "src/dom.js",
   "src/main.js",
+  "src/reef.js",
   "src/register.js",
   "src/review-core.js",
   "src/router.js",
+  "src/session-decks.js",
+  "src/slide-ids.js",
   "src/store.js",
   "src/theme.js",
   "src/views/academy.js",
@@ -51,9 +56,10 @@ const PRECACHE = [
   "src/views/reference.js",
   "src/views/review.js",
   "src/views/simulations.js",
+  "src/views/slides.js",
   "src/views/tabletop.js"
 ];
-const ON_DEMAND = ["data/source-register.js","data/source-coverage-register.json"];
+const ON_DEMAND = ["data/source-register.js","data/source-coverage-register.json","data/session-decks/activation.js","data/session-decks/atoms.js","data/session-decks/communication.js","data/session-decks/contamination.js","data/session-decks/coordination.js","data/session-decks/decay.js","data/session-decks/evaluation.js","data/session-decks/evidence.js","data/session-decks/exercise.js","data/session-decks/exposure.js","data/session-decks/facilities.js","data/session-decks/framework.js","data/session-decks/goals.js","data/session-decks/hazards.js","data/session-decks/integration.js","data/session-decks/interfaces.js","data/session-decks/international.js","data/session-decks/island-brief.js","data/session-decks/meridia.js","data/session-decks/monitoring.js","data/session-decks/orientation.js","data/session-decks/past-emergencies.js","data/session-decks/plans.js","data/session-decks/priorities.js","data/session-decks/radiation-types.js","data/session-decks/reading-context.js","data/session-decks/roles.js","data/session-decks/security.js","data/session-decks/sources.js","data/session-decks/units.js","data/session-decks/workers.js"];
 // BUILD:END
 
 const CACHE = "rrc-" + VERSION;

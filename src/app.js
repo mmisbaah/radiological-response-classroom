@@ -10,6 +10,8 @@ import { bindReference } from "./views/reference.js";
 import { bindAcademy } from "./views/academy.js";
 import { bindSimulations } from "./views/simulations.js";
 import { bindReview } from "./views/review.js";
+import { bindSlides } from "./views/slides.js";
+import { findModule } from "./views/curriculum.js";
 
 let started = false;
 
@@ -79,6 +81,7 @@ export function start({ initialRoute = true } = {}) {
   bindAcademy();
   bindSimulations();
   bindReview();
+  bindSlides(findModule);
   window.addEventListener("hashchange", () => route());
   if (initialRoute) route(false);
 }

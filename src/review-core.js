@@ -58,13 +58,29 @@ export function summarize(register, reviews = {}) {
   return totals;
 }
 
+// Session-slide approvals (keys deck-<session>--<slide>) merged into the
+// approvals master, data/session-deck-reviews.json.
+export function applySlideApprovals(approvals, reviews) {
+  const next = { ...approvals };
+  let changed = 0;
+  for (const [key, review] of Object.entries(reviews)) {
+    const match = key.match(/^deck-([a-z0-9-]+)--([a-z0-9-]+)$/);
+    if (!match) continue;
+    const id = match[1] + "/" + match[2];
+    changed++;
+    if (review.approved) next[id] = { by: review.by || "", at: review.at || new Date().toISOString(), ...(review.note?.trim() ? { note: review.note.trim() } : {}) };
+    else delete next[id];
+  }
+  return { approvals: next, changed };
+}
+
 // Merge reviewer decisions into a copy of the master register.
 export function applyReview(register, reviews) {
   const copy = structuredClone(register);
   let changed = 0;
   for (const deck of copy.decks) for (const slide of deck.slides) {
     const review = reviews[slideKey(deck, slide)];
-    if (!review) continue;
+    if (!review || review.approved !== undefined) continue;
     changed++;
     for (const flag of FLAGS) slide[flag] = review[flag] === true;
     if (review.visualReviewed === true) slide.visualOnlyPendingReview = false;
@@ -91,6 +107,10 @@ export function validateDecisions(file) {
   }
   for (const [key, review] of Object.entries(file.reviews)) {
     if (!/^[a-z0-9-]+$/.test(key)) throw Error("Invalid slide key: " + key);
+    if (key.startsWith("deck-")) {
+      if (!/^deck-[a-z0-9-]+--[a-z0-9-]+$/.test(key) || typeof review.approved !== "boolean") throw Error(key + ": session-slide decisions need approved: true or false.");
+      continue;
+    }
     for (const flag of [...FLAGS, "visualReviewed"]) if (typeof review[flag] !== "boolean") throw Error(key + ": " + flag + " must be true or false.");
     if (review.note !== undefined && (typeof review.note !== "string" || review.note.length > 4000)) throw Error(key + ": note is too long.");
   }

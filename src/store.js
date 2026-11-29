@@ -55,12 +55,18 @@ export function normalizeClassroom(input) {
   return out;
 }
 
+const optionalMeta = v => (v.note === undefined || shortText(v.note, 4000)) && (v.by === undefined || shortText(v.by, 120)) &&
+  (v.at === undefined || (shortText(v.at, 40) && !Number.isNaN(Date.parse(v.at))));
+
 function normalizeReview(input) {
-  return pick(input, KEY, v => isRecord(v) &&
+  return pick(input, KEY, (v, k) => isRecord(v) && (k.startsWith("deck-")
+    // Session-slide approvals: deck-<session>--<slide>.
+    ? typeof v.approved === "boolean" && optionalMeta(v)
+    : 
     ["explanationVerified", "visualOrWorkedExampleVerified", "practiceTaskVerified", "visualReviewed"].every(f => typeof v[f] === "boolean") &&
     (v.note === undefined || shortText(v.note, 4000)) &&
     (v.by === undefined || shortText(v.by, 120)) &&
-    (v.at === undefined || (shortText(v.at, 40) && !Number.isNaN(Date.parse(v.at)))));
+    (v.at === undefined || (shortText(v.at, 40) && !Number.isNaN(Date.parse(v.at))))));
 }
 
 export function normalizeAcademy(input) {

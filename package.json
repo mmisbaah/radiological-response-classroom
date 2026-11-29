@@ -6,10 +6,10 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "build": "npm run build:register && npm run build:sw",
+    "build": "npm run build:register && npm run build:decks && npm run build:sw",
     "build:register": "node scripts/build-register.mjs",
     "build:sw": "node scripts/build-sw.mjs",
-    "check:build": "node scripts/build-register.mjs --check && node scripts/build-sw.mjs --check",
+    "check:build": "node scripts/build-register.mjs --check && node scripts/build-session-decks.mjs --check && node scripts/build-sw.mjs --check",
     "review": "node scripts/review.mjs",
     "test": "npm run test:unit && npm run test:worker && npm run test:audit && npm run test:mobile",
     "test:unit": "node tests/academy.cjs",
@@ -18,7 +18,8 @@
     "stage": "node scripts/stage.mjs",
     "deploy": "npm run check:build && npm run stage && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply epr-classroom --remote",
-    "test:worker": "node tests/worker.test.mjs"
+    "test:worker": "node tests/worker.test.mjs",
+    "build:decks": "node scripts/build-session-decks.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

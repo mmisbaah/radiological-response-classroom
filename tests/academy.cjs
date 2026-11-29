@@ -74,6 +74,8 @@ localStorage.setItem(LEGACY, JSON.stringify({
   const { sourceLink, termRows } = await mod("src/views/reference.js");
   const { gameState, saveGame } = await mod("src/views/simulations.js");
   const { progressSummary, starsForScore } = await mod("src/views/home.js");
+  const { hasDeck } = await mod("src/views/slides.js");
+  const { deckInfo, loadDeck } = await mod("src/session-decks.js");
   const review = await mod("src/review-core.js");
   const { esc, safeUrl } = await mod("src/dom.js");
   const { loadRegister } = await mod("src/register.js");
@@ -260,10 +262,70 @@ localStorage.setItem(LEGACY, JSON.stringify({
       for (const m of modules()) for (let step = 0; step < 5; step++) {
         await go("academy/" + m.id + "/" + step);
         assert.ok(main.querySelector(".academy-stage"), m.id + "/" + step);
-        assert.equal(main.querySelectorAll(".mission-stage-tabs button").length, 5);
+        assert.equal(main.querySelectorAll(".mission-stage-tabs button").length, hasDeck(m.id) ? 6 : 5);
       }
     }
     store.academy.deep = false;
+  });
+
+  console.log("Session presentations");
+
+  await test("every session presentation passes the deck rules", async () => {
+    const decksMod = await mod("scripts/build-session-decks.mjs");
+    const all = await decksMod.readDecks();
+    assert.deepEqual(decksMod.validateDecks(all), []);
+    for (const m of modules()) {
+      assert.ok(hasDeck(m.id), "deck for " + m.id);
+      const info = deckInfo(m.id);
+      assert.ok(info.slides >= 25 && info.slides <= 30, m.id + " has " + info.slides + " slides");
+    }
+  });
+
+  await test("every slide renders with Dr Reef, a footer and a draft badge where new", async () => {
+    for (const m of modules()) {
+      const slides = await loadDeck(m.id);
+      for (let n = 0; n < slides.length; n++) {
+        await go("academy/" + m.id + "/slides/" + n);
+        const deck = main.querySelector("[data-session-deck]");
+        assert.ok(deck, m.id + "/" + n);
+        assert.equal(Number(deck.dataset.slide), n);
+        assert.equal(Number(deck.dataset.total), slides.length);
+        assert.ok(main.querySelector("#deck-reef .reef .reef-text").textContent.trim().length > 20, m.id + "/" + n + " guide text");
+        assert.equal(Boolean(main.querySelector(".sl-draft")), Boolean(slides[n].d), m.id + "/" + n + " draft badge");
+        assert.equal(main.querySelectorAll(".mission-stage-tabs button").length, 6);
+      }
+    }
+    await go("academy/units/slides/999");
+    assert.equal(Number(main.querySelector("[data-session-deck]").dataset.slide), (await loadDeck("units")).length - 1, "out-of-range slide clamps");
+  });
+
+  await test("quick checks swap the hint for the explanation and update the score", async () => {
+    const id = modules()[0].id;
+    const slides = await loadDeck(id);
+    const n = slides.findIndex(s => s.k === "quick");
+    const q = slides[n];
+    delete store.academy.outputs["deck-" + id + "-" + q.id];
+    await go("academy/" + id + "/slides/" + n);
+    assert.equal(main.querySelector("#deck-reef .reef-text").textContent, q.hint);
+    click(main.querySelector('[data-deck-answer="' + q.a + '"]'));
+    assert.equal(store.academy.outputs["deck-" + id + "-" + q.id], String(q.a));
+    assert.equal(main.querySelector("#deck-reef .reef-text").textContent, q.why);
+    assert.ok(main.querySelector(".sl-fb.ok"));
+    assert.ok(main.querySelector("#deck-score").textContent.startsWith("★ 1 /"));
+    assert.equal(store.academy.outputs["deck-pos-" + id], String(n));
+  });
+
+  await test("slide review lists draft slides and records approvals as deck decisions", async () => {
+    const id = modules().find(m => deckInfo(m.id).drafts).id;
+    await go("review/slides/" + id);
+    await new Promise(r => setTimeout(r, 0));
+    const boxes = main.querySelectorAll("[data-slide-approve]");
+    assert.equal(boxes.length, deckInfo(id).drafts);
+    change(boxes[0], true);
+    const key = boxes[0].dataset.slideApprove;
+    assert.ok(key.startsWith("deck-" + id + "--"));
+    assert.equal(store.academy.review[key].approved, true);
+    delete store.academy.review[key];
   });
 
   await test("learn stages carry all four source layers", async () => {
