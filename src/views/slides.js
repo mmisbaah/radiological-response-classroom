@@ -9,7 +9,7 @@
 import { main, esc, navButton, pageNav, panel, heading, loadingPanel, updateRegion } from "../dom.js";
 import { academy, save } from "../store.js";
 import { phases, sessionHead, sessionKicker } from "./curriculum.js";
-import { sessionNumber, phaseOf } from "../course.js";
+import { sessionNumber, phaseOf, PHASES, sessionsInPhase } from "../course.js";
 import { loadDeck, deckIfLoaded, deckInfo, isApproved } from "../session-decks.js";
 import { reefPanel, GUIDE_NAME } from "../reef.js";
 import { navigate, viewInterval, clearViewTimer } from "../router.js";
@@ -19,6 +19,8 @@ export const hasDeck = id => Boolean(deckInfo(id));
 const posKey = id => "deck-pos-" + id;
 const answerKey = (id, slideId) => "deck-" + id + "-" + slideId;
 export const lastSlide = id => Number(academy.outputs[posKey(id)] ?? 0) || 0;
+// Every session opens on its presentation, like the Class tab in the Instructor Guide.
+export const sessionStart = id => hasDeck(id) ? slidesRoute(id, lastSlide(id)) : "academy/" + id + "/0";
 const pad = n => String(n).padStart(2, "0");
 
 // Presentation state that outlives a single slide render.
@@ -217,6 +219,28 @@ export function sessionSlidesView(m, rawSlide) {
     slides => { if (location.hash === requested) renderDeck(m, slides, rawSlide); },
     () => { if (location.hash === requested) main.innerHTML = panel(heading("Presentation", "Not available right now", "Connect once so the classroom can store this presentation for offline use.")); }
   );
+}
+
+// ---------- Presentations index: every session's deck, by phase ----------
+
+export function presentationsView(lessonCount = 0) {
+  const all = PHASES.flatMap(p => sessionsInPhase(p));
+  const slides = all.reduce((n, m) => n + (deckInfo(m.id)?.slides ?? 0), 0);
+  const card = m => {
+    const info = deckInfo(m.id);
+    const at = lastSlide(m.id);
+    return '<article class="mod-card" data-presentation="' + esc(m.id) + '"><div class="meta"><span>Session ' + sessionNumber(m) + " · " + esc(phaseOf(m).name) + "</span></div>" +
+      "<h3>" + esc(m.title) + "</h3>" +
+      (info ? '<p class="act">' + info.slides + " slides with " + GUIDE_NAME + (info.quick ? " · " + info.quick + " quick checks" : "") + (info.drafts ? " · " + info.drafts + " draft slides pending SME review" : "") + "</p>" +
+        '<div class="acts"><button class="primary" data-route="' + slidesRoute(m.id, 0) + '">Present</button>' + (at ? '<button data-route="' + slidesRoute(m.id, at) + '">Resume at slide ' + (at + 1) + "</button>" : "") + "</div>"
+        : '<p class="act muted">Presentation being written.</p>') + "</article>";
+  };
+  main.innerHTML = '<header class="page-head"><p class="eyebrow">' + all.length + " presentations · " + slides + " slides</p><h1>Presentations</h1>" +
+    "<p>Every session opens with a presentation of 25 to 30 slides. " + GUIDE_NAME + ", a fictional radiation-protection specialist, explains each slide, gives hints on quick checks and explains the answers. Use Full screen to teach from it, or Presenter view for speaker notes and a projector window.</p></header>" +
+    PHASES.map(p => '<section class="mod-list"><div class="phase-sec c-' + p.id + '"><h2>' + p.n + " · " + esc(p.name === p.short ? p.name : p.name + " · " + p.short) + "</h2></div>" +
+      '<div class="mod-grid">' + sessionsInPhase(p).map(card).join("") + "</div></section>").join("") +
+    (lessonCount ? '<section class="mod-list"><div class="phase-sec"><h2>Original workshop lessons</h2><p>The ' + lessonCount + " shorter lesson decks from the workshop, each ending in a three-question mastery challenge.</p></div>" +
+      navButton("academy/lessons/0", "Open the workshop lessons") + "</section>" : "");
 }
 
 // ---------- Events ----------

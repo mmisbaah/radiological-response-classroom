@@ -9,7 +9,7 @@ import { academy, classroom } from "../store.js";
 import { levels, phases, modules, findModule } from "./curriculum.js";
 import { passedReadiness } from "./academy.js";
 import { missionScore, lessonSlides, slideRoute, lessonRoute } from "./lessons.js";
-import { hasDeck, slidesRoute, lastSlide } from "./slides.js";
+import { hasDeck, slidesRoute, lastSlide, sessionStart } from "./slides.js";
 import { deckInfo } from "../session-decks.js";
 import { PHASES, phaseOf, sessionNumber, sessionsInPhase, activityOf, status, isComplete, nextSession, decksFor, lessonsForPhase } from "../course.js";
 
@@ -53,7 +53,7 @@ export function sessionCard(m, { unlocked, next }) {
     : s.key === "done" ? '<span class="chip ok">' + esc(s.label) + "</span>"
     : s.label ? '<span class="chip dim">' + esc(s.label) + "</span>" : "";
   const startStage = isComplete(m) ? 0 : Math.min(4, academy.progress[m.id] ?? 0);
-  const open = s.key === "locked" ? "academy/readiness" : "academy/" + m.id + "/" + startStage;
+  const open = s.key === "locked" ? "academy/readiness" : startStage ? "academy/" + m.id + "/" + startStage : sessionStart(m.id);
   const firstSentence = String(m.summary).split(/(?<=\.)\s/)[0];
   return '<article class="mod-card' + (s.key === "locked" ? " locked" : "") + '" data-session="' + esc(m.id) + '">' +
     '<div class="meta"><span>Session ' + sessionNumber(m) + " · " + esc(phaseOf(m).name) + "</span>" + chip + "</div>" +
@@ -85,7 +85,7 @@ export function homeView() {
   const name = signedInName();
   const slides = lessons.reduce((n, _, i) => n + lessonSlides(i).length, 0);
   const lastDeck = classroom().lastDeck;
-  const continueRoute = resume && !isComplete(resume) ? academy.position : next.level > 0 && !unlocked ? "academy/readiness" : "academy/" + next.id + "/0";
+  const continueRoute = resume && !isComplete(resume) ? academy.position : next.level > 0 && !unlocked ? "academy/readiness" : sessionStart(next.id);
 
   main.innerHTML =
     '<section class="hero"><div class="top"><div><p class="eyebrow">IAEA workshop · Radiological emergency response</p><h1>Radiological Response Classroom</h1>' +
@@ -113,7 +113,7 @@ export function homeView() {
     panel('<h2>How this course works</h2><div class="tips">' +
       "<p><strong>Each session</strong> runs in five stages: Briefing, Learn, See it, Practise and Debrief. Your notes and answers save as you type.</p>" +
       "<p><strong>Foundations first.</strong> The readiness check at the end of Foundations opens the Workshop and Apply phases.</p>" +
-      "<p><strong>Presentations</strong> are the original workshop lessons as slide decks, each ending in a three-question mastery challenge.</p>" +
+      "<p><strong>Presentations</strong> open every session: 25 to 30 slides with Dr Reef explaining each one. The original workshop lessons are still there too, each ending in a three-question mastery challenge.</p>" +
       "<p><strong>MERIDIA</strong> runs solo as the final capstone, or as a facilitated group tabletop with timed releases.</p>" +
       "<p><strong>Offline:</strong> after your first visit the course opens without a connection. Use the Thaana input button to write in Dhivehi.</p>" +
       "</div>") + "</div></div>";
@@ -141,7 +141,7 @@ export function coursePlanView() {
       "<td>" + esc(activity.kind) + ": " + esc(activity.title) + (deckInfo(m.id) ? '<br><small>Presentation · ' + deckInfo(m.id).slides + " slides</small>" : "") + "</td>" +
       "<td>" + (deck.length ? deck.map(d => esc(d.file) + " <small>(" + d.pages + " pages)</small>").join("<br>") : '<span class="muted">Classroom material</span>') + "</td>" +
       "<td>" + (s.key === "done" ? '<span class="chip ok">' + esc(s.label) + "</span>" : s.label ? '<span class="chip dim">' + esc(s.label) + "</span>" : "") + "</td>" +
-      '<td><button data-route="' + (s.key === "locked" ? "academy/readiness" : "academy/" + m.id + "/0") + '">Open</button></td></tr>';
+      '<td><button data-route="' + (s.key === "locked" ? "academy/readiness" : sessionStart(m.id)) + '">Open</button></td></tr>';
   };
   const lessonRow = i => '<tr class="brk"><td class="num">L' + (i + 1) + "</td><td colspan=\"3\">Class presentation: " + esc(lessons[i][1]) + " · " + lessonSlides(i).length + " slides and a mastery challenge</td><td></td>" +
     '<td><button data-route="' + lessonRoute(i) + '">Open</button></td></tr>';

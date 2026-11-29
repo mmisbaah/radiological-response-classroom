@@ -226,7 +226,7 @@ localStorage.setItem(LEGACY, JSON.stringify({
   });
 
   await test("navigation highlights the right section in the rail and the bottom tabs", async () => {
-    for (const [path, section] of [["", "home"], ["sessions", "sessions"], ["plan", "plan"], ["academy/atoms/1", "sessions"], ["academy/slides/0/0", "academy/lessons/0"], ["terms", "reference"], ["practice", "practice"], ["academy/search", "academy/search"]]) {
+    for (const [path, section] of [["", "home"], ["sessions", "sessions"], ["plan", "plan"], ["academy/atoms/1", "sessions"], ["academy/slides/0/0", "presentations"], ["presentations", "presentations"], ["academy/atoms/slides/0", "presentations"], ["terms", "reference"], ["practice", "practice"], ["academy/search", "academy/search"]]) {
       await go(path);
       const current = [...document.querySelectorAll("[data-go][aria-current]")].map(b => b.dataset.go);
       assert.ok(current.length >= 1 && current.every(c => c === section), path + " → " + current);
@@ -298,6 +298,21 @@ localStorage.setItem(LEGACY, JSON.stringify({
     }
     await go("academy/units/slides/999");
     assert.equal(Number(main.querySelector("[data-session-deck]").dataset.slide), (await loadDeck("units")).length - 1, "out-of-range slide clamps");
+  });
+
+  await test("every session opens on its presentation, and the Presentations page lists all of them", async () => {
+    await go("presentations");
+    const cards = main.querySelectorAll("[data-presentation]");
+    assert.equal(cards.length, modules().length);
+    for (const c of cards) assert.equal(c.querySelector(".primary").dataset.route, "academy/" + c.dataset.presentation + "/slides/0");
+    assert.ok(main.querySelector('[data-route="academy/lessons/0"]'), "the original workshop lessons stay linked");
+    assert.equal(document.querySelector('[data-go="presentations"] .count').textContent, String(modules().length));
+    const first = modules()[0].id;
+    delete store.academy.progress[first];
+    await go("sessions");
+    assert.match(main.querySelector('[data-session="' + first + '"] .primary').dataset.route, new RegExp("^academy/" + first + "/slides/"));
+    await go("academy/game/alert");
+    assert.ok(main.querySelector('.mission-stage-tabs [data-route^="academy/activation/slides/"]'), "simulations carry the Slides tab");
   });
 
   await test("quick checks swap the hint for the explanation and update the score", async () => {
