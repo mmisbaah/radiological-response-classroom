@@ -22,6 +22,8 @@ import { sessionList } from "../src/course-data.js";
 import { foundations, monitoring, applied, workshopData } from "../data/curriculum.js";
 import { speakerNotes, plannedMinutes, notesText } from "../src/speaker-notes.js";
 import { REEF_SVG, GUIDE_NAME } from "../src/reef.js";
+import { DIAGRAMS, diagramFigure } from "../src/diagrams.js";
+import { readFileSync } from "node:fs";
 import { deckIndex } from "../data/session-deck-index.js";
 import { approvals } from "../data/session-deck-reviews.js";
 
@@ -56,9 +58,24 @@ async function renderAvatar(browser) {
   return png;
 }
 
+// Diagram styles, lifted from the app's stylesheet (custom properties and .dg rules).
+const DIAGRAM_CSS = (readFileSync(join(root, "css/classroom.css"), "utf8").match(/\/\* DIAGRAMS:START[\s\S]*?DIAGRAMS:END \*\//) ?? [""])[0];
+if (!DIAGRAM_CSS) throw Error("css/classroom.css lost its DIAGRAMS:START/END block.");
+
+async function renderDiagrams(browser) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
+  const out = {};
+  for (const name of Object.keys(DIAGRAMS)) {
+    await page.setContent('<html><head><style>body{margin:0;background:#0E1B33;font-family:Calibri,Carlito,Arial,sans-serif}' + DIAGRAM_CSS + '.dg{max-height:none;width:1200px}</style></head><body><div class="sl">' + DIAGRAMS[name].svg() + "</div></body></html>");
+    out[name] = await page.locator("svg").screenshot({ omitBackground: true });
+  }
+  await page.close();
+  return out;
+}
+
 // ---------- .pptx ----------
 
-function buildPptx(PptxGenJS, session, number, slides, avatar) {
+function buildPptx(PptxGenJS, session, number, slides, avatar, diagrams) {
   const pres = new PptxGenJS();
   pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
   pres.title = "Session " + number + " · " + session.title;
@@ -79,10 +96,10 @@ function buildPptx(PptxGenJS, session, number, slides, avatar) {
   slides.forEach((s, n) => {
     if (s.k === "divider") { section = s.t; pres.addSection({ title: section }); }
     const slide = pres.addSlide({ masterName: "BRIEFING", sectionTitle: section });
-    const wide = s.k === "cover" || s.k === "divider";
+    const wide = s.k === "cover" || s.k === "divider" || s.k === "diagram";
     const text = (value, opts) => slide.addText(value, { fontFace: FONT, color: C.ink, margin: 0, isTextBox: true, valign: "top", ...opts });
     const box = (x, y, w, h, fill = C.panel, name = "panel") => slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: fill }, line: { color: C.line, width: 0.75 }, objectName: name });
-    if (!wide) text(s.k === "quick" ? "Quick check" : s.t, { x: 0.5, y: 0.35, w: isDraft(session.id, s) ? 9.8 : 12.3, h: 0.8, fontSize: 30, bold: true, valign: "middle", objectName: "title" });
+    if (!wide || s.k === "diagram") text(s.k === "quick" ? "Quick check" : s.t, { x: 0.5, y: 0.35, w: isDraft(session.id, s) ? 9.8 : 12.3, h: 0.8, fontSize: 30, bold: true, valign: "middle", objectName: "title" });
     if (isDraft(session.id, s)) {
       slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 10.55, y: 0.55, w: 2.28, h: 0.36, rectRadius: 0.06, fill: { color: C.brass }, line: { color: C.brass }, objectName: "draft badge" });
       text("DRAFT · PENDING SME REVIEW", { x: 10.55, y: 0.55, w: 2.28, h: 0.36, fontSize: 9, bold: true, color: "1A1405", align: "center", valign: "middle", charSpacing: 1 });
@@ -158,6 +175,12 @@ function buildPptx(PptxGenJS, session, number, slides, avatar) {
         text(s.text, { x: cx + 0.3, y: cy + 0.65, w: cw - 0.6, h: 2.5, fontSize: 19 });
         text([{ text: "YOUR CALL  ", options: { bold: true, color: C.brass, charSpacing: 2 } }, { text: s.ask }], { x: cx, y: cy + 3.6, w: cw, h: 1.6, fontSize: 17 });
         break;
+      case "diagram": {
+        const ratio = { cordons: 450 / 820, notification: 420 / 840, command: 430 / 840, decon: 400 / 860, survey: 400 / 860 }[s.g] ?? 0.5;
+        const w = 12.33, h = Math.min(3.9, w * ratio);
+        slide.addImage({ data: "image/png;base64," + diagrams[s.g].toString("base64"), x: cx + (w - h / ratio) / 2, y: cy - 0.05, w: h / ratio, h, altText: DIAGRAMS[s.g].claim });
+        break;
+      }
       case "key":
         tag("Key idea");
         text(s.big, { x: cx, y: cy + 0.6, w: cw, h: 4.2, fontSize: 30, bold: true, color: C.brass });
@@ -178,13 +201,13 @@ function buildPptx(PptxGenJS, session, number, slides, avatar) {
     // Dr Reef's panel: beside the content, or along the bottom of cover and divider slides.
     const guide = s.k === "quick" ? GUIDE_NAME + "'s hint" : GUIDE_NAME + " explains";
     const words = s.k === "quick" ? s.hint : s.r;
-    const panel = wide ? { x: 0.5, y: 4.85, w: 12.33, h: 1.95 } : { x: 8.75, y: 1.4, w: 4.08, h: 5.35 };
+    const panel = wide ? (s.k === "diagram" ? { x: 0.5, y: 5.35, w: 12.33, h: 1.5 } : { x: 0.5, y: 4.85, w: 12.33, h: 1.95 }) : { x: 8.75, y: 1.4, w: 4.08, h: 5.35 };
     slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { ...panel, rectRadius: 0.1, fill: { color: C.kid }, line: { color: C.kid }, objectName: "Dr Reef panel" });
     slide.addImage({ data: avatarData, x: panel.x + 0.2, y: panel.y + 0.18, w: 0.8, h: 0.8, altText: GUIDE_NAME + ", the classroom's fictional radiation-protection guide" });
     text(guide.toUpperCase(), { x: panel.x + 1.15, y: panel.y + 0.3, w: panel.w - 1.35, h: 0.5, fontSize: 12, bold: true, color: C.kidHead, charSpacing: 2, valign: "middle" });
     const body = [{ text: words, options: { breakLine: Boolean(s.rem) } }];
     if (s.rem && s.k !== "quick") body.push({ text: "REMEMBER  ", options: { bold: true, color: C.kidHead } }, { text: s.rem, options: { bold: true } });
-    text(body, wide ? { x: panel.x + 1.15, y: panel.y + 0.8, w: panel.w - 1.4, h: panel.h - 0.95, fontSize: 14, color: C.kidInk }
+    text(body, wide ? { x: panel.x + 1.15, y: panel.y + (s.k === "diagram" ? 0.7 : 0.8), w: panel.w - 1.4, h: panel.h - (s.k === "diagram" ? 0.8 : 0.95), fontSize: s.k === "diagram" ? 13 : 14, color: C.kidInk }
       : { x: panel.x + 0.22, y: panel.y + 1.15, w: panel.w - 0.44, h: panel.h - 1.35, fontSize: 16, color: C.kidInk, paraSpaceAfter: 6 });
     slide.addNotes(notesText(speakerNotes(session.id, slides, n, { error: errors[session.id] }), { total }));
   });
@@ -205,6 +228,7 @@ function slideBody(s) {
     case "compare": return "<div class=cmp><div><h4>" + esc(s.l[0]) + "</h4><ul>" + s.l[1].map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div><div><h4>" + esc(s.rt[0]) + "</h4><ul>" + s.rt[1].map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div></div>";
     case "scenario": return "<p class=situ>" + esc(s.text) + "</p><p><b>Your call:</b> " + esc(s.ask) + "</p>";
     case "key": return "<p class=key>" + esc(s.big) + "</p>";
+    case "diagram": return diagramFigure(s.g, s.cap);
     case "quick": return "<p class=q>" + esc(s.t) + "</p><ul class=opts>" + s.o.map((o, i) => "<li><span class=box></span><b>" + "ABCD"[i] + "</b> " + esc(o) + "</li>").join("") + "</ul>";
     default: return "";
   }
@@ -245,6 +269,7 @@ function handoutHtml(session, number, slides, avatarB64, trainer) {
   .notes { border-left: 3px solid #7A560E; padding: 2px 0 2px 10px; margin-top: 8px } .notes dt { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .08em; color: #4B5870 }
   .lines { margin-top: 8px; height: 48px; border-top: 1px dashed #CDD5E0; background: repeating-linear-gradient(#fff 0 15px, #E4E9F0 15px 16px); font-size: 8pt; color: #4B5870 }
   .plan { width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: 14px; break-after: page } .plan td, .plan th { border-bottom: 1px solid #E4E9F0; padding: 2px 6px; text-align: left }
+  ${DIAGRAM_CSS} .dg { max-height: 95mm }
   .answers { break-before: page } footer { font-size: 8pt; color: #4B5870; margin-top: 12px }
   </style></head><body>
   <div class="doc-cover"><p class="k">Session ${number} · ${trainer ? "Trainer handout" : "Participant handout"}</p><h1>${esc(session.title)}</h1><p>${esc(slides[0].sub ?? "")}</p></div>
@@ -263,13 +288,14 @@ async function main() {
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
   const avatar = await renderAvatar(browser);
+  const diagrams = await renderDiagrams(browser);
   const order = sessionList().map(s => s.id);
   if (!only || only === "pptx") {
     const PptxGenJS = require("pptxgenjs");
     mkdirSync(join(OUT, "pptx"), { recursive: true });
     for (const session of sessions) {
       const number = pad(order.indexOf(session.id) + 1);
-      const pres = buildPptx(PptxGenJS, session, number, decks[session.id], avatar);
+      const pres = buildPptx(PptxGenJS, session, number, decks[session.id], avatar, diagrams);
       // Rewrite the zip without folder entries (they trip some cloud editors).
       const JSZip = require("jszip");
       const source = await JSZip.loadAsync(await pres.write({ outputType: "nodebuffer" }));

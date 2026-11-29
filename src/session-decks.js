@@ -10,7 +10,7 @@
 import { deckIndex } from "../data/session-deck-index.js";
 import { approvals } from "../data/session-deck-reviews.js";
 
-export const KINDS = ["cover", "agenda", "points", "cards", "flow", "compare", "scenario", "quick", "terms", "key", "recap", "divider"];
+export const KINDS = ["cover", "agenda", "points", "cards", "flow", "compare", "scenario", "quick", "terms", "key", "recap", "divider", "diagram"];
 
 export { slideSlug, withIds } from "./slide-ids.js";
 import { withIds } from "./slide-ids.js";

@@ -8,7 +8,7 @@
 import { facilitator } from "../data/facilitator.js";
 
 // Planned minutes by kind of slide (about 45-55 minutes per session).
-export const MINUTES = { cover: 1, agenda: 1, divider: 0.5, points: 2, cards: 2, terms: 2, flow: 2, compare: 2.5, scenario: 4, quick: 2, key: 1.5, recap: 2 };
+export const MINUTES = { diagram: 3, cover: 1, agenda: 1, divider: 0.5, points: 2, cards: 2, terms: 2, flow: 2, compare: 2.5, scenario: 4, quick: 2, key: 1.5, recap: 2 };
 
 const STOP = new Set("the and for with that this from into your their what when where which who why how are was were will can not but its about than then them they you our out has have had also only each every some any very more most such been being over under".split(" "));
 const words = text => new Set(String(text).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(w => w.length > 3 && !STOP.has(w)));
@@ -16,7 +16,7 @@ const overlap = (a, b) => { let n = 0; for (const w of a) if (b.has(w)) n++; ret
 const join = list => list.length < 2 ? list.join("") : list.slice(0, -1).join("; ") + "; " + list.at(-1);
 const firstSentence = text => (String(text).match(/^.*?[.!?](\s|$)/)?.[0] ?? String(text)).trim();
 
-export const slideWords = s => [s.t, s.sub, s.big, s.text, s.ask, ...(s.b ?? []), ...(s.c ?? []).flat(), ...(s.s ?? []).flat(),
+export const slideWords = s => [s.t, s.sub, s.big, s.text, s.ask, s.cap, ...(s.b ?? []), ...(s.c ?? []).flat(), ...(s.s ?? []).flat(),
   ...(s.l ? [s.l[0], ...s.l[1]] : []), ...(s.rt ? [s.rt[0], ...s.rt[1]] : []), ...(s.o ?? []), s.r].filter(Boolean).join(" ");
 
 // Pick the facilitator item that best matches the slide; spread ties so
@@ -43,6 +43,7 @@ function say(s) {
     case "flow": return "Walk the steps in order: " + s.s.map(([h, t]) => h + " (" + t.replace(/\.$/, "") + ")").join(", then ") + ". " + firstSentence(s.r);
     case "compare": return "Contrast the two columns. " + s.l[0] + ": " + join(s.l[1]) + ". " + s.rt[0] + ": " + join(s.rt[1]) + ".";
     case "scenario": return "Read the situation aloud and give the room a minute: " + s.text + " Then draw out the model answer: " + s.r;
+    case "diagram": return "Talk the room through the diagram, pointing at each part: " + s.cap + " " + firstSentence(s.r);
     case "key": return "State it plainly and pause: “" + s.big + "” " + s.r;
     case "quick": return "Let everyone choose before anyone answers. Correct answer: " + "ABCD"[s.a] + ". " + s.o[s.a] + ". " + s.why;
     default: return s.r ?? "";
@@ -57,6 +58,7 @@ function ask(sessionId, s, n) {
     case "terms": return "Ask someone to explain “" + s.c[0][0] + "” in their own words, then someone else for “" + s.c[s.c.length - 1][0] + "”.";
     case "compare": return "Ask for one example from your own organization for each column: " + s.l[0] + " and " + s.rt[0] + ".";
     case "flow": return "Which of these steps breaks first in your organization, and what would show you it had?";
+    case "diagram": return "Ask someone to trace one path through the diagram aloud, then ask where your own arrangements differ from it.";
     case "cover": return pick(room, s, n) || "What do you already know about this topic from your own work?";
     case "agenda": return "Which of these parts matters most for your role? Note it and come back to it at the recap.";
     case "divider": return "";

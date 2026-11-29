@@ -14,6 +14,7 @@ import { loadDeck, deckIfLoaded, deckInfo, isApproved } from "../session-decks.j
 import { reefPanel, GUIDE_NAME } from "../reef.js";
 import { speakerNotes, plannedMinutes } from "../speaker-notes.js";
 import { lessons } from "../../data/lessons.js";
+import { diagramFigure } from "../diagrams.js";
 import { lessonDeck, lessonRoute } from "./lessons.js";
 import { navigate, viewInterval, clearViewTimer } from "../router.js";
 
@@ -86,6 +87,8 @@ function slideBody(m, s, slides, index) {
           (done ? " disabled" : "") + '><b aria-hidden="true">' + "ABCD"[i] + "</b>" + esc(o) + "</button>").join("") + "</div>" +
         (done ? '<p class="sl-fb a-pop ' + (String(s.a) === picked ? "ok" : "no") + '" role="status">' + (String(s.a) === picked ? "Correct." : "Not quite. The answer is " + "ABCD"[s.a] + ".") + " " + esc(GUIDE_NAME) + " explains below.</p>" : "") + "</div>";
     }
+    case "diagram":
+      return '<div class="a-rise d1">' + diagramFigure(s.g, s.cap) + "</div>";
     case "html":
       return '<p class="sl-k a-rise">' + esc(s.kind) + '</p><div class="sl-sheet a-rise d1">' + s.html + "</div>";
     default:
@@ -107,7 +110,7 @@ export function quickScore(m, slides) {
 }
 
 // Dr Reef sits beside the visual on wide stages, except on slides that need the full width.
-const sideBySide = s => (s.k === "html" ? !s.wide && Boolean(s.r) : !["cover", "divider", "flow"].includes(s.k));
+const sideBySide = s => (s.k === "html" ? !s.wide && Boolean(s.r) : !["cover", "divider", "flow", "diagram"].includes(s.k));
 
 function slideFrame(m, slides, n, { still = false, animate = true } = {}) {
   const s = slides[n];

@@ -650,6 +650,28 @@ localStorage.setItem(LEGACY, JSON.stringify({
     }
   });
 
+  await test("the five operational diagrams render as labelled, script-free SVG on their slides", async () => {
+    const { DIAGRAMS } = await mod("src/diagrams.js");
+    assert.deepEqual(Object.keys(DIAGRAMS).sort(), ["command", "cordons", "decon", "notification", "survey"]);
+    const found = [];
+    for (const m of modules()) {
+      const slides = await loadDeck(m.id);
+      for (const [n, s] of slides.entries()) {
+        if (s.k !== "diagram") continue;
+        found.push(s.g);
+        await go("academy/" + m.id + "/slides/" + n);
+        const svg = main.querySelector(".sl .dg-figure svg.dg");
+        assert.ok(svg, m.id + " diagram");
+        assert.equal(svg.getAttribute("role"), "img");
+        assert.ok(svg.getAttribute("aria-label").length > 40);
+        assert.ok(!svg.querySelector("script, style, foreignObject"));
+        assert.ok(svg.querySelectorAll("text").length >= 8, "labelled");
+        assert.ok(main.querySelector(".dg-figure figcaption").textContent.length > 40);
+      }
+    }
+    assert.deepEqual(found.sort(), ["command", "cordons", "decon", "notification", "survey"]);
+  });
+
   await test("account sync merges with the account, replaces another person's progress and sends saves", async () => {
     const { mergeAcademy, syncPayload } = await mod("src/progress-sync.js");
     const merged = mergeAcademy({ progress: { atoms: 4 }, outputs: { a: "old" }, sync: { savedAt: 10 } }, { progress: { atoms: 1, decay: 2 }, outputs: { a: "new", b: "x" }, sync: { savedAt: 20 } });
