@@ -5,7 +5,7 @@
 // fresh cache and old ones are removed on activation.
 
 // BUILD:START
-const VERSION = "5f2050a72888";
+const VERSION = "3cc5c55ca013";
 const PRECACHE = [
   "./",
   "css/classroom.css",
@@ -37,10 +37,13 @@ const PRECACHE = [
   "img/lesson-5-photo.jpg",
   "index.html",
   "manifest.webmanifest",
+  "src/academy-schema.js",
   "src/app.js",
+  "src/course-data.js",
   "src/course.js",
   "src/dom.js",
   "src/main.js",
+  "src/progress-sync.js",
   "src/reef.js",
   "src/register.js",
   "src/review-core.js",
@@ -48,6 +51,7 @@ const PRECACHE = [
   "src/session-decks.js",
   "src/slide-ids.js",
   "src/store.js",
+  "src/sync.js",
   "src/theme.js",
   "src/views/academy.js",
   "src/views/curriculum.js",
@@ -85,7 +89,8 @@ self.addEventListener("activate", event => {
 });
 
 // Sign-in and account pages are never cached or served from the cache.
-const NEVER_CACHE = /^(login|logout|setup|account|admin|auth)(\/|$)/;
+// Sign-in pages, the progress API and the instructor dashboard always go to the network.
+const NEVER_CACHE = /^(login|logout|setup|account|admin|auth|api|instructor)(\/|\.csv|$)/;
 
 self.addEventListener("fetch", event => {
   const request = event.request;

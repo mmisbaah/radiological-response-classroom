@@ -28,16 +28,24 @@ button.secondary{background:var(--surface);color:var(--ink);border-color:var(--l
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.6rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
 .actions{display:flex;flex-wrap:wrap;gap:.35rem}.actions form{margin:0}.actions button{min-height:36px;padding:.3rem .65rem;font-size:.86rem}
 @media (max-width:560px){header .bar{flex-wrap:wrap}header nav{width:100%}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.75rem;margin:0 0 1rem}.stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:.8rem 1rem}.stat b{display:block;font:700 1.9rem/1.1 "Barlow Condensed","Arial Narrow",sans-serif}.stat span{font-size:.85rem;color:var(--ink-2)}
+.scroll{overflow-x:auto}table.grid th,table.grid td{padding:.3rem .25rem;text-align:center;font-size:.8rem}table.grid td:first-child,table.grid th:first-child{text-align:left;white-space:nowrap}.st.done{color:var(--ok);font-weight:700}.st.part{color:var(--brass);font-weight:700}.st.none{color:var(--line)}
+.bars{display:grid;gap:.45rem;margin-bottom:1rem}.bar-row{display:grid;grid-template-columns:9rem 1fr 2.5rem;gap:.6rem;align-items:center;font-size:.9rem}.track{height:10px;background:var(--sunk);border-radius:99px;overflow:hidden;border:1px solid var(--line)}.track i{display:block;height:100%;background:var(--brass)}
+.w0{width:0}.w5{width:5%}.w10{width:10%}.w15{width:15%}.w20{width:20%}.w25{width:25%}.w30{width:30%}.w35{width:35%}.w40{width:40%}.w45{width:45%}.w50{width:50%}.w55{width:55%}.w60{width:60%}.w65{width:65%}.w70{width:70%}.w75{width:75%}.w80{width:80%}.w85{width:85%}.w90{width:90%}.w95{width:95%}.w100{width:100%}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}h3{font-size:1rem;margin:1rem 0 .5rem}
 .pill{display:inline-block;font-size:.74rem;font-weight:700;border:1px solid currentColor;border-radius:1rem;padding:0 .5rem;margin-left:.3rem}.confirm{display:flex;align-items:center;gap:.35rem;font-weight:400;font-size:.85rem;margin:0}.confirm input{width:auto;min-height:0}
 @media (max-width:700px){table,thead,tbody,tr,th,td{display:block}thead{display:none}tr{border:1px solid var(--line);border-radius:12px;padding:.5rem;margin-bottom:.75rem}td{border:0;padding:.3rem .25rem}}
 `;
 
 // Clears the offline copy of the classroom on sign-out so the next person on
-// a shared computer cannot open it without signing in. Progress in
-// localStorage is kept; it belongs to the device, not the account.
+// a shared computer cannot open it without signing in. Progress is synced to
+// the account before sign-out (src/sync.js), so this browser's copy is removed
+// too and comes back from the account at the next sign-in.
 export const LOGOUT_JS = `(async () => {
   try {
     if ("caches" in self) for (const key of await caches.keys()) if (key.startsWith("rrc-")) await caches.delete(key);
+    // Progress was sent to the account before signing out; remove this browser's copy so the next person can't see it.
+    try { localStorage.removeItem("radiological-academy-v1"); } catch (error) {}
     if (navigator.serviceWorker) for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.unregister();
   } catch (error) {}
   location.replace("/login?signed_out=1");
@@ -54,7 +62,7 @@ function layout(title, body, { user = null } = {}) {
   if (!user) {
     return head + '<main id="main" class="center">' + body.replace('<section class="card">', '<section class="card">' + BRAND) + "</main></body></html>";
   }
-  const nav = '<nav aria-label="Account"><a href="/">Classroom</a>' + (user.role === "admin" ? '<a href="/admin">Admin</a>' : "") +
+  const nav = '<nav aria-label="Account"><a href="/">Classroom</a>' + (user.role === "admin" || user.role === "instructor" ? '<a href="/instructor">Dashboard</a>' : "") + (user.role === "admin" ? '<a href="/admin">Admin</a>' : "") +
     '<a href="/account">Account</a><form method="post" action="/logout"><button type="submit">Sign out</button></form></nav>';
   return head + '<header><div class="bar"><a href="/"><img src="/img/icon.svg" alt="">Radiological Response</a>' + nav + "</div></header>" +
     '<main id="main" class="page">' + body + "</main></body></html>";
@@ -102,6 +110,8 @@ export function accountPage({ user, error = "", info = "" }) {
       '<p><a href="/">Back to the classroom</a></p>') + "</div>", { user: forced ? null : user });
 }
 
+export const ROLE_LABEL = { learner: "Learner", instructor: "Instructor", admin: "Administrator" };
+
 const when = iso => (iso ? esc(iso.slice(0, 16).replace("T", " ")) + " UTC" : "Never");
 
 export function adminPage({ user, users, error = "", info = "", secret = null }) {
@@ -113,10 +123,11 @@ export function adminPage({ user, users, error = "", info = "", secret = null })
     return "<tr><td><strong>" + esc(u.username) + "</strong>" + (self ? '<span class="pill">You</span>' : "") +
       (u.disabled ? '<span class="pill">Disabled</span>' : "") + (u.must_change_password ? '<span class="pill">Temporary password</span>' : "") +
       "<br><span class=\"muted\">" + esc(u.display_name) + "</span></td>" +
-      "<td>" + (u.role === "admin" ? "Administrator" : "Learner") + "</td><td>" + when(u.last_login_at) + "</td>" +
+      "<td>" + esc(ROLE_LABEL[u.role] ?? u.role) + "</td><td>" + when(u.last_login_at) + "</td>" +
       '<td><div class="actions">' + action("reset", "Reset password") +
       (self ? "" : (u.disabled ? action("enable", "Enable") : action("disable", "Disable")) +
-        action("role", u.role === "admin" ? "Make learner" : "Make admin") +
+        action("role", "Set role", "secondary", '<label class="confirm"><span class="sr">Role for ' + esc(u.username) + '</span><select name="role" aria-label="Role for ' + esc(u.username) + '">' +
+          Object.entries(ROLE_LABEL).map(([value, label]) => '<option value="' + value + '"' + (u.role === value ? " selected" : "") + ">" + label + "</option>").join("") + "</select></label>") +
         action("delete", "Delete", "danger", '<label class="confirm"><input type="checkbox" name="confirm" value="yes" required> confirm</label>')) +
       "</div></td></tr>";
   };
@@ -129,11 +140,48 @@ export function adminPage({ user, users, error = "", info = "", secret = null })
     '<section class="card"><h2>Add a person</h2><form method="post" action="/admin"><input type="hidden" name="action" value="create"><div class="row">' +
     '<div><label for="new-username">Username</label><input id="new-username" name="username" required maxlength="32" autocapitalize="none" pattern="[a-z0-9][a-z0-9._\\-]{2,31}"></div>' +
     '<div><label for="new-name">Name</label><input id="new-name" name="display_name" maxlength="80"></div>' +
-    '<div><label for="new-role">Role</label><select id="new-role" name="role"><option value="learner">Learner</option><option value="admin">Administrator</option></select></div>' +
+    '<div><label for="new-role">Role</label><select id="new-role" name="role"><option value="learner">Learner</option><option value="instructor">Instructor</option><option value="admin">Administrator</option></select></div>' +
     '<div><button type="submit">Create account</button></div></div>' +
     '<p class="hint">Usernames: 3–32 lowercase letters, digits, dot, dash or underscore. A temporary password is generated for you to pass on.</p></form></section>' +
     '<section class="card"><h2>' + users.length + " account" + (users.length === 1 ? "" : "s") + "</h2>" +
     "<table><thead><tr><th>Person</th><th>Role</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody>" + users.map(row).join("") + "</tbody></table></section>",
+  { user });
+}
+
+// ---------- Instructor dashboard (server-rendered, no script) ----------
+
+const pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
+const stageCell = stage => stage === undefined ? '<td class="st none" title="Not started">·</td>' : stage >= 4 ? '<td class="st done" title="All five stages reached">✓</td>' : '<td class="st part" title="Stage ' + (stage + 1) + ' of 5">' + (stage + 1) + "</td>";
+
+export function instructorPage({ user, summary, learners, sessions }) {
+  const card = (value, label) => '<div class="stat"><b>' + esc(value) + "</b><span>" + esc(label) + "</span></div>";
+  const ordered = [...learners].sort((a, b) => b.completed - a.completed || a.username.localeCompare(b.username));
+  const learnerRows = ordered.map(l => "<tr><td><strong>" + esc(l.name) + '</strong><br><span class="muted">' + esc(l.username) + (l.role !== "learner" ? " · " + esc(ROLE_LABEL[l.role] ?? l.role) : "") + "</span></td>" +
+    "<td>" + l.completed + " / " + summary.totalSessions + (l.started > l.completed ? '<br><span class="muted">' + (l.started - l.completed) + " in progress</span>" : "") + "</td>" +
+    "<td>" + (l.readiness ? "Passed" : '<span class="muted">Not yet</span>') + "</td>" +
+    "<td>" + (l.answered ? pct(l.right, l.answered) + '<br><span class="muted">' + l.right + " of " + l.answered + "</span>" : '<span class="muted">None</span>') + "</td>" +
+    "<td>" + (l.meridia ? "Stage " + l.meridia.stage + " · " + l.meridia.committed + "/3 decisions" + (l.meridia.ready ? '<br><span class="pill">Handover ready</span>' : l.meridia.unresolved ? '<br><span class="muted">' + l.meridia.unresolved + " unresolved</span>" : "") : '<span class="muted">Not started</span>') + "</td>" +
+    "<td>" + when(l.updatedAt) + "</td></tr>").join("");
+  const grid = '<div class="scroll"><table class="grid"><thead><tr><th>Learner</th>' + sessions.map(s => '<th title="' + esc(s.title) + '">' + s.n + "</th>").join("") + "</tr></thead><tbody>" +
+    ordered.map(l => "<tr><td>" + esc(l.username) + "</td>" + sessions.map(s => stageCell(l.progress[s.id])).join("") + "</tr>").join("") + "</tbody></table></div>";
+  const sessionRows = sessions.map(s => "<tr><td>" + s.n + "</td><td>" + esc(s.title) + "</td><td>" + s.started + "</td><td>" + s.completed + " (" + pct(s.completed, summary.learners) + ")</td><td>" + (s.rubric ?? "–") + (s.rubric !== null ? " / 10" : "") + "</td></tr>").join("");
+  const hot = summary.hotspots.length ? "<table><thead><tr><th>Session</th><th>Quick check</th><th>Missed</th></tr></thead><tbody>" + summary.hotspots.map(q =>
+    "<tr><td>" + esc(q.title) + "</td><td>" + esc(q.question) + "</td><td>" + q.wrong + " of " + q.attempts + " (" + pct(q.wrong, q.attempts) + ")</td></tr>").join("") + "</tbody></table>"
+    : '<p class="muted">No quick checks missed yet.</p>';
+  const bands = '<div class="bars">' + summary.bands.map(b => '<div class="bar-row"><span>' + esc(b.label) + '</span><span class="track"><i class="w' + (summary.learners ? Math.round(b.count / summary.learners * 20) * 5 : 0) + '"></i></span><b>' + b.count + "</b></div>").join("") +
+    '<div class="bar-row"><span>No quick checks yet</span><span class="track"><i class="w' + (summary.learners ? Math.round(summary.noQuick / summary.learners * 20) * 5 : 0) + '"></i></span><b>' + summary.noQuick + "</b></div></div>";
+  const applied = ordered.filter(l => l.applied.some(a => a.stage !== undefined)).map(l => "<tr><td>" + esc(l.username) + "</td>" + l.applied.map(a => "<td>" + (a.stage === undefined ? "–" : a.stage >= 4 ? "Complete" : "Stage " + (a.stage + 1)) + (a.score !== undefined ? " · rubric " + a.score + "/10" : "") + "</td>").join("") + "</tr>").join("");
+  const appliedHead = learners[0]?.applied.map(a => "<th>" + esc(a.title) + "</th>").join("") ?? "";
+  return layout("Instructor dashboard", "<h1>Instructor dashboard</h1>" +
+    '<p class="muted">From progress learners have synced to their accounts. A learner who has worked only offline appears after their browser next connects.</p>' +
+    '<div class="stats">' + card(summary.learners, "accounts with synced progress") + card(summary.active, "have started a session") + card(summary.readiness, "passed the readiness check") +
+      card(summary.meanCompleted, "sessions completed on average") + card(summary.meridiaReady, "MERIDIA handovers ready") + "</div>" +
+    '<p><a href="/instructor.csv">Download as CSV</a></p>' +
+    '<section class="card"><h2>Learners</h2><table><thead><tr><th>Learner</th><th>Sessions completed</th><th>Readiness</th><th>Quick checks</th><th>MERIDIA capstone</th><th>Last synced</th></tr></thead><tbody>' + (learnerRows || '<tr><td colspan="6" class="muted">No synced progress yet.</td></tr>') + "</tbody></table></section>" +
+    '<section class="card"><h2>Session completion by learner</h2><p class="hint">✓ all five stages reached · number = furthest stage reached · dot = not started. Hover a column number for the session title.</p>' + grid + "</section>" +
+    '<section class="card"><h2>Sessions across the class</h2><table><thead><tr><th>#</th><th>Session</th><th>Started</th><th>Completed</th><th>Mean rubric</th></tr></thead><tbody>' + sessionRows + "</tbody></table></section>" +
+    '<section class="card"><h2>Quick-check scores</h2>' + bands + "<h3>Most-missed quick checks</h3>" + hot + "</section>" +
+    '<section class="card"><h2>Apply phase and handover readiness</h2>' + (applied ? "<table><thead><tr><th>Learner</th>" + appliedHead + "</tr></thead><tbody>" + applied + "</tbody></table>" : '<p class="muted">Nobody has reached the Apply phase yet.</p>') + "</section>",
   { user });
 }
 

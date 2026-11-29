@@ -1,0 +1,108 @@
+{
+  "_about": "Manual findings from checking draft slides against official IAEA texts. Keys are review keys: deck-<session>--<slide> for session slides, the register anchor for workshop pages. flag: revise (conflicts with or misstates the IAEA text and is not yet fixed), revised (was in conflict; the slide has been corrected to follow the IAEA text and the SME confirms the new wording) (conflicts with or misstates the IAEA text), verified (claim matches the cited IAEA text; SME still signs off), check (the claim cites a source the audit could not read, or needs the workshop deck page). Applied by scripts/sme-audit.mjs on top of its automatic checks.",
+  "deck-workers--protection-of-female-emergency-workers": {
+    "flag": "revised",
+    "ref": "GSR Part 7, Appendix I, para. I.4",
+    "note": "GSR Part 7 I.4: female workers who are aware that they are pregnant or might be pregnant need to be (1) informed of the risk and (2) excluded from actions that might give the embryo and fetus more than 50 mSv over the whole in utero period. The slide adds breastfeeding and says arrangements 'may exclude them from certain duties'; I.4 is not optional for actions above that dose, and does not mention breastfeeding. Reword to follow I.4 and cite national arrangements for breastfeeding. Slide revised on 2026-11-29 to follow I.4 (inform; exclude from actions above 50 mSv to the embryo and fetus; breastfeeding under national arrangements). SME to confirm the new wording."
+  },
+  "deck-workers--thinking-in-categories": {
+    "flag": "revised",
+    "ref": "GSR Part 7, Appendix I, Table I.1",
+    "note": "Table I.1 groups emergency worker tasks as: lifesaving actions; actions to prevent severe deterministic effects and catastrophic conditions; actions to avert a large collective dose. The slide's third group, 'Recovery tasks', is not one of them (recovery work falls under planned or existing exposure arrangements). Replace with the Table I.1 groups. Slide revised on 2026-11-29 to the three Table I.1 task groups. SME to confirm."
+  },
+  "deck-sources--typical-examples-by-category": {
+    "flag": "revised",
+    "ref": "IAEA Safety Glossary (2018), 'consumer product'; RS-G-1.9 Categorization of Radioactive Sources",
+    "note": "The Safety Glossary lists smoke detectors as consumer products, not categorized sources. Remove smoke detectors from 'Category 4-5'; RS-G-1.9 examples for Category 5 include X-ray fluorescence devices and electron capture detectors. Confirm the other examples against RS-G-1.9 Table 1 (not available to this audit). Slide revised on 2026-11-29: smoke detectors removed (noted as consumer products); Category 4-5 now portable moisture-density gauges and XRF analysers; Category 3 adds well logging. SME to confirm against RS-G-1.9 Table 1."
+  },
+  "deck-facilities--cordoned-off-areas": {
+    "flag": "check",
+    "ref": "EPR-First Responders 2006, Section B, Figure 3 (inner and outer cordoned areas)",
+    "note": "The concept matches EPR-First Responders 2006, which names the inner cordoned area (bounded by the safety perimeter) and the outer cordoned area (bounded by the security perimeter). Consider using those IAEA terms in the card headings."
+  },
+  "deck-international--legal-instruments": {
+    "flag": "verified",
+    "ref": "GSR Part 7, Background (Early Notification and Assistance Conventions, both adopted in 1986)",
+    "note": "Names and the 1986 date match GSR Part 7. The one-line scope summaries are paraphrases; SME to confirm wording."
+  },
+  "deck-exercise--requirements-for-epr-infrastructure": {
+    "flag": "verified",
+    "ref": "GSR Part 7, Requirement 25: Training, drills and exercises for emergency preparedness and response",
+    "note": "Requirement number and title match."
+  },
+  "deck-hazards--why-perform-one": {
+    "flag": "verified",
+    "ref": "GSR Part 7, Requirement 4: Hazard assessment (paras 4.18-4.26)",
+    "note": "Requirement number and subject match."
+  },
+  "deck-workers--requirements-for-emergency-workers": {
+    "flag": "verified",
+    "ref": "GSR Part 7, Requirement 11 (paras 5.49-5.62)",
+    "note": "Requirement 11 is 'Protecting emergency workers and helpers in an emergency'. The four bullets summarise designation, training, guidance values and dose assessment (paras 5.53-5.58)."
+  },
+  "deck-workers--emergency-workers-and-helpers": {
+    "flag": "verified",
+    "ref": "GSR Part 7, Definitions: 'helper in an emergency' and 'emergency worker'",
+    "note": "Helper: member of the public who willingly and voluntarily helps in the response. Matches the slide."
+  },
+  "deck-units--when-you-ll-hear-grays": {
+    "flag": "verified",
+    "ref": "SI unit definitions (1 Gy = 100 rad)",
+    "note": "Unit conversion is correct."
+  },
+  "deck-units--sieverts-on-instruments": {
+    "flag": "verified",
+    "ref": "SI unit definitions (1 Sv = 100 rem)",
+    "note": "Unit conversion is correct."
+  },
+  "deck-decay--a-rule-of-thumb": {
+    "flag": "verified",
+    "ref": "Radioactive decay law",
+    "note": "1/2, 1/4, 1/8 and about 1/1000 after 10 half-lives (1/1024) are correct."
+  },
+  "deck-radiation-types--why-distance-is-so-powerful": {
+    "flag": "verified",
+    "ref": "Inverse square law for a point source; EPR-First Responders 2006 (time, distance, shielding)",
+    "note": "Correct for a small (point) source; the slide states that condition."
+  },
+  "deck-framework--nuclear-security-guidance-in-epr": {
+    "flag": "check",
+    "ref": "IAEA Nuclear Security Series No. 37-G and No. 22-G",
+    "note": "Confirm exact titles. NSS No. 37-G: 'Developing a National Framework for Managing the Response to Nuclear Security Events'; NSS No. 22-G: 'Radiological Crime Scene Management'. Neither PDF could be read by the audit."
+  },
+  "deck-evidence--radiological-crime-scene-management": {
+    "flag": "check",
+    "ref": "IAEA Nuclear Security Series No. 22-G, Radiological Crime Scene Management",
+    "note": "Confirm against NSS No. 22-G (not readable by the audit)."
+  },
+  "deck-security--the-iaea-incident-and-trafficking-database": {
+    "flag": "check",
+    "ref": "IAEA ITDB fact sheet",
+    "note": "Voluntary reporting by participating States matches the ITDB's description, but the IAEA web page could not be read by the audit. Confirm against the current ITDB fact sheet."
+  },
+  "deck-international--usie": {
+    "flag": "check",
+    "ref": "EPR-IEComm (Operations Manual for Incident and Emergency Communication)",
+    "note": "Confirm the USIE description and its users against EPR-IEComm; not readable by the audit."
+  },
+  "deck-international--ranet": {
+    "flag": "check",
+    "ref": "EPR-RANET (IAEA Response and Assistance Network)",
+    "note": "Confirm against the current EPR-RANET publication; not readable by the audit."
+  },
+  "deck-international--the-incident-and-emergency-centre-2": {
+    "flag": "check",
+    "ref": "EPR-IEComm; GSR Part 7 Requirement 3",
+    "note": "Confirm the IEC role description against EPR-IEComm."
+  },
+  "deck-sources--source-categories": {
+    "flag": "check",
+    "ref": "RS-G-1.9 Categorization of Radioactive Sources",
+    "note": "Five categories with Category 1 the most dangerous is the RS-G-1.9 scheme. Confirm wording against RS-G-1.9 (not readable by the audit)."
+  },
+  "deck-communication--the-three-questions-everyone-is-asking": {
+    "flag": "check",
+    "ref": "Workshop deck 'Basics of Communication', page 17",
+    "note": "Confirm the three questions match the workshop deck's own wording."
+  }
+}

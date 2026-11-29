@@ -11,10 +11,13 @@ import {
 } from "./auth.js";
 import {
   USERNAME, ROLES, normalizeUsername, cleanDisplayName, passwordRecord, countUsers, countActiveAdmins,
-  findByUsername, findById, listUsers, createUser, setPassword, setDisabled, setRole, deleteUser, touchLogin, endSessions
+  findByUsername, findById, listUsers, createUser, setPassword, setDisabled, setRole, deleteUser, touchLogin, endSessions,
+  readProgress, writeProgress, progressForDashboard
 } from "./users.js";
+import { mergeAcademy, SYNC_LIMIT } from "../src/progress-sync.js";
+import { learnerSummary, classSummary, csvOf } from "./dashboard.js";
 import { embeddedAssets } from "./assets.js";
-import { esc, AUTH_CSS, LOGOUT_JS, loginPage, setupPage, accountPage, adminPage, messagePage, signedOutPage } from "./pages.js";
+import { esc, AUTH_CSS, LOGOUT_JS, loginPage, setupPage, accountPage, adminPage, messagePage, signedOutPage, instructorPage, ROLE_LABEL } from "./pages.js";
 
 const PUBLIC_ASSETS = new Set(["/img/icon.svg", "/img/icon-192.png"]);
 const PUBLIC_PREFIXES = ["/fonts/"];
@@ -69,8 +72,8 @@ function sameOrigin(request, url) {
 
 // Reads at most MAX_FORM_BYTES whether or not the client declared a length
 // (chunked and some HTTP/2-3 bodies arrive without Content-Length).
-async function cappedBody(request) {
-  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_FORM_BYTES) throw Object.assign(Error("Form too large"), { status: 413 });
+async function cappedBody(request, limit = MAX_FORM_BYTES) {
+  if (Number(request.headers.get("Content-Length") ?? 0) > limit) throw Object.assign(Error("Form too large"), { status: 413 });
   if (!request.body) return "";
   const reader = request.body.getReader();
   const chunks = [];
@@ -79,7 +82,7 @@ async function cappedBody(request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_FORM_BYTES) { await reader.cancel(); throw Object.assign(Error("Form too large"), { status: 413 }); }
+    if (size > limit) { await reader.cancel(); throw Object.assign(Error("Form too large"), { status: 413 }); }
     chunks.push(value);
   }
   const bytes = new Uint8Array(size);
@@ -175,10 +178,11 @@ async function appCsp(page) {
 // Fill the account slot at the foot of the navigation rail.
 const ACCOUNT_SLOT = '<div id="account-slot"></div>';
 export function accountLinks(user) {
-  return '<div id="account-slot"><div class="role">' + (user.role === "admin" ? "Administrator" : "Signed in") + "</div>" +
+  return '<div id="account-slot"><div class="role">' + (user.role === "learner" ? "Signed in" : esc(ROLE_LABEL[user.role] ?? "Signed in")) + "</div>" +
     '<div class="who">' + esc(user.display_name || user.username) + "</div>" +
-    '<div class="acct-links"><a href="/account">Account</a>' + (user.role === "admin" ? '<a href="/admin">Admin</a>' : "") +
-    '<form method="post" action="/logout"><button type="submit">Sign out</button></form></div></div>';
+    '<div class="acct-links"><a href="/account">Account</a>' + (user.role === "admin" || user.role === "instructor" ? '<a href="/instructor">Dashboard</a>' : "") + (user.role === "admin" ? '<a href="/admin">Admin</a>' : "") +
+    '<form method="post" action="/logout"><button type="submit">Sign out</button></form></div>' +
+    '<p id="sync-status" class="sync-status" role="status" aria-live="polite"></p></div>';
 }
 
 async function serveApp(request, env, user) {
@@ -320,10 +324,12 @@ async function admin(request, env, url, user) {
       await setDisabled(env.DB, target.id, false);
       return render({ info: "Enabled " + target.username + "." });
     case "role": {
-      if (isSelf || lastAdmin) return render({ error: "You can't change your own role or demote the last administrator." }, 400);
-      const role = target.role === "admin" ? "learner" : "admin";
+      const role = ROLES.includes(form.get("role")) ? form.get("role") : null;
+      if (!role) return render({ error: "Choose a role." }, 400);
+      if (role === target.role) return render({ info: target.username + " is already " + ROLE_LABEL[role].toLowerCase() + "." });
+      if (isSelf || (lastAdmin && role !== "admin")) return render({ error: "You can't change your own role or demote the last administrator." }, 400);
       await setRole(env.DB, target.id, role);
-      return render({ info: target.username + " is now " + (role === "admin" ? "an administrator" : "a learner") + "." });
+      return render({ info: target.username + " is now " + (role === "admin" ? "an administrator" : role === "instructor" ? "an instructor" : "a learner") + "." });
     }
     case "delete":
       if (form.get("confirm") !== "yes") return render({ error: "Tick confirm to delete an account." }, 400);
@@ -333,6 +339,53 @@ async function admin(request, env, url, user) {
     default:
       return render({ error: "Unknown action." }, 400);
   }
+}
+
+// ---------- Synced progress ----------
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+
+async function progressApi(request, env, url, user) {
+  if (request.method === "GET") {
+    const row = await readProgress(env.DB, user.id);
+    return json({ userId: user.id, rev: row?.rev ?? 0, savedAt: row?.saved_at ?? 0, data: row ? JSON.parse(row.data) : null });
+  }
+  if (request.method !== "PUT" && request.method !== "POST") return text("Method not allowed", 405, { Allow: "GET, PUT, POST" });
+  if (!sameOrigin(request, url)) return text("Forbidden", 403);
+  if (!(request.headers.get("Content-Type") ?? "").startsWith("application/json")) return text("Send JSON.", 415);
+  let incoming;
+  try { incoming = JSON.parse(await cappedBody(request, SYNC_LIMIT)); } catch (error) {
+    if (error.status === 413) throw error;
+    return text("Invalid JSON.", 400);
+  }
+  if (!incoming || typeof incoming !== "object" || typeof incoming.data !== "object" || incoming.data === null) return text("Expected { data }.", 400);
+  // Merge with what the account already holds; retry if another device wrote in between.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = await readProgress(env.DB, user.id);
+    let merged;
+    try {
+      merged = mergeAcademy(row ? JSON.parse(row.data) : {}, incoming.data);
+    } catch {
+      return text("Progress data is not valid.", 400);
+    }
+    merged.sync.owner = user.id;
+    const { prefs, ...stored } = merged;
+    const data = JSON.stringify(stored);
+    if (data.length > SYNC_LIMIT) return text("Too much progress data.", 413);
+    if (await writeProgress(env.DB, user.id, data, merged.sync.savedAt, row ? row.rev : null)) {
+      return json({ userId: user.id, rev: (row?.rev ?? 0) + 1, savedAt: merged.sync.savedAt, data: stored });
+    }
+  }
+  return text("Busy; try again.", 409);
+}
+
+async function instructor(request, env, user, csv = false) {
+  if (user.role !== "admin" && user.role !== "instructor") return html(messagePage("Instructors only", "Ask an administrator to give your account the instructor role.", { user }), 403);
+  if (request.method !== "GET") return text("Method not allowed", 405);
+  const learners = (await progressForDashboard(env.DB)).map(row => learnerSummary(row, row.data));
+  if (csv) return new Response(csvOf(learners), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="epr-classroom-progress.csv"', "Cache-Control": "no-store" } });
+  const summary = classSummary(learners);
+  return html(instructorPage({ user, summary, learners, sessions: summary.sessions }));
 }
 
 export async function handle(request, env) {
@@ -352,11 +405,19 @@ export async function handle(request, env) {
     return html(signedOutPage(), 200, { "Set-Cookie": clearedCookie() });
   }
 
-  if (path === "/account" || path === "/admin") {
+  if (path === "/api/progress") {
+    const user = await currentUser(request, env);
+    if (!user || user.must_change_password) return text("Sign in required.", 401);
+    return progressApi(request, env, url, user);
+  }
+
+  if (path === "/account" || path === "/admin" || path === "/instructor" || path === "/instructor.csv") {
     const user = await currentUser(request, env);
     if (!user) return redirect("/login?next=" + encodeURIComponent(path), { "Set-Cookie": clearedCookie() });
-    if (path === "/admin" && user.must_change_password) return redirect("/account");
-    return path === "/account" ? account(request, env, url, user) : admin(request, env, url, user);
+    if (path !== "/account" && user.must_change_password) return redirect("/account");
+    if (path === "/account") return account(request, env, url, user);
+    if (path === "/admin") return admin(request, env, url, user);
+    return instructor(request, env, user, path === "/instructor.csv");
   }
 
   if (request.method !== "GET" && request.method !== "HEAD") return text("Method not allowed", 405, { Allow: "GET, HEAD" });

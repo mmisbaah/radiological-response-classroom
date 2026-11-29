@@ -3,6 +3,9 @@
 //
 //   node scripts/review.mjs status              verification counts per presentation
 //   node scripts/review.mjs pending [deck-id]   pages still waiting for review
+//   node scripts/review.mjs sheet <file.csv> [--by "Name"]
+//                                               apply the SME review sheet (docs/sme, exported
+//                                               from Google Sheets as CSV): Approve / Revise rows
 //   node scripts/review.mjs apply <file.json>   merge a review-decisions file (from the
 //                                               in-app SME sign-off screen) or an updated
 //                                               register into the master, then rebuild
@@ -17,6 +20,7 @@ import { readMaster, validateRegister, buildRegisterOutputs, writeOrCheck } from
 import { buildServiceWorker } from "./build-sw.mjs";
 import { applyReview, applySlideApprovals, summarize, isVerified, validateDecisions, slideKey, FLAGS, DECISIONS_FORMAT } from "../src/review-core.js";
 import { buildSessionDecks } from "./build-session-decks.mjs";
+import { sheetToReviews } from "./review-sheet.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MASTER = join(root, "data/source-coverage-register.json");
@@ -68,6 +72,20 @@ async function apply(register, file) {
   const incoming = JSON.parse(readFileSync(resolve(file), "utf8"));
   const reviews = incoming.format === DECISIONS_FORMAT ? validateDecisions(incoming) : Array.isArray(incoming.decks) ? fromFullRegister(incoming, register) : null;
   if (!reviews) throw Error("Expected a review decisions file or a source coverage register.");
+  return applyReviews(register, reviews);
+}
+
+async function sheet(register, file) {
+  if (!file) throw Error('Usage: node scripts/review.mjs sheet <sme-review-sheet.csv> [--by "Name"]');
+  const byIndex = process.argv.indexOf("--by");
+  const reviews = validateDecisions({ format: DECISIONS_FORMAT, version: 1, reviews: sheetToReviews(readFileSync(resolve(file), "utf8"), { by: byIndex > 0 ? process.argv[byIndex + 1] ?? "" : "" }) });
+  const n = Object.keys(reviews).length;
+  if (!n) throw Error("No rows are marked Approve or Revise yet.");
+  console.log("Read " + n + " decisions from the sheet (" + Object.values(reviews).filter(r => r.approved === true || r.explanationVerified === true).length + " approved).");
+  return applyReviews(register, reviews);
+}
+
+async function applyReviews(register, reviews) {
   const known = new Set(register.decks.flatMap(d => d.slides.map(s => slideKey(d, s))));
   const { decks } = await buildSessionDecks({ check: true });
   for (const [id, slides] of Object.entries(decks)) for (const s of slides) known.add("deck-" + id + "--" + s.id);
@@ -96,8 +114,9 @@ try {
   if (command === "status") status(register);
   else if (command === "pending") pending(register, arg);
   else if (command === "apply") await apply(register, arg);
+  else if (command === "sheet") await sheet(register, arg);
   else {
-    console.log("Usage:\n  node scripts/review.mjs status\n  node scripts/review.mjs pending [deck-id]\n  node scripts/review.mjs apply <file.json>");
+    console.log("Usage:\n  node scripts/review.mjs status\n  node scripts/review.mjs pending [deck-id]\n  node scripts/review.mjs sheet <file.csv> [--by Name]\n  node scripts/review.mjs apply <file.json>");
     process.exit(command ? 1 : 0);
   }
 } catch (error) {

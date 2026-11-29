@@ -85,6 +85,7 @@ small { font-size: .84rem; }
 .acct-links { display: flex; flex-wrap: wrap; gap: 6px; }
 .acct-links a, .acct-links button { font-size: .78rem; font-weight: 600; color: var(--rail-ink); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 5px 9px; text-decoration: none; }
 .acct-links form { margin: 0; }
+.sync-status { margin: 6px 0 0; font-size: .74rem; color: var(--rail-ink); opacity: .8; min-height: 1em; }
 .theme-btn { width: 100%; background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 7px 10px; font-size: .78rem; font-weight: 600; }
 .topbar, .tabs, .scrim { display: none; }
 main { margin-left: var(--rail-w); padding-block: 28px 64px; padding-left: max(28px, env(safe-area-inset-left, 0px)); padding-right: max(28px, env(safe-area-inset-right, 0px)); }

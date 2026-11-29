@@ -1,7 +1,7 @@
 // Account storage in D1.
 
 export const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/;
-export const ROLES = ["learner", "admin"];
+export const ROLES = ["learner", "instructor", "admin"];
 
 export const normalizeUsername = value => String(value ?? "").trim().toLowerCase();
 export const cleanDisplayName = value => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
@@ -45,6 +45,29 @@ export const setRole = (db, id, role) =>
 
 export const endSessions = (db, id) =>
   db.prepare("UPDATE users SET session_version = session_version + 1 WHERE id = ?").bind(id).run();
+
+// ---------- Synced progress ----------
+
+export const readProgress = (db, userId) => db.prepare("SELECT data, rev, saved_at, updated_at FROM progress WHERE user_id = ?").bind(userId).first();
+
+// Optimistic write: succeeds only if nobody else wrote since `rev` was read.
+export async function writeProgress(db, userId, data, savedAt, rev) {
+  if (rev === null) {
+    const result = await db.prepare("INSERT OR IGNORE INTO progress (user_id, data, rev, saved_at) VALUES (?, ?, 1, ?)").bind(userId, data, savedAt).run();
+    return result.meta?.changes === 1;
+  }
+  const result = await db.prepare(
+    "UPDATE progress SET data = ?, rev = rev + 1, saved_at = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = ? AND rev = ?"
+  ).bind(data, savedAt, userId, rev).run();
+  return result.meta?.changes === 1;
+}
+
+export async function progressForDashboard(db) {
+  const { results } = await db.prepare(
+    "SELECT u.id, u.username, u.display_name, u.role, u.last_login_at, p.data, p.updated_at FROM users u JOIN progress p ON p.user_id = u.id WHERE u.disabled = 0 ORDER BY u.username"
+  ).all();
+  return results;
+}
 
 export const deleteUser = (db, id) => db.prepare("DELETE FROM users WHERE id = ?").bind(id).run();
 
