@@ -433,6 +433,47 @@ html.neu .result-badge { background: var(--ink); color: var(--paper); }
 .sl-fb.no { color: var(--s-brass); }
 @container (max-width: 520px) { .sl-cmp { grid-template-columns: 1fr; } .sl-div { grid-template-columns: 1fr; } }
 
+/* the original workshop lessons: their content on a light sheet inside the stage */
+.sl-sheet { background: var(--surface, #fff); color: var(--ink); border-radius: 12px; padding: clamp(14px, 2.4cqw, 24px); font-size: clamp(.98rem, 1.8cqw, 1.1rem); line-height: 1.55; max-height: 62vh; overflow: auto; }
+.sl-sheet h1, .sl-sheet h2, .sl-sheet h3 { color: var(--ink); font-family: var(--f-display); }
+.sl-sheet p:first-child { margin-top: 0; }
+.sl-sheet .callout { margin-top: 12px; }
+.session-deck.pres .sl-sheet { max-height: none; }
+
+/* DIAGRAMS:START (src/diagrams.js; scripts/export-decks.mjs copies this block) colours by role, light by default, dark on the stage and in dark theme */
+:root { --dg-ink: #12213B; --dg-dim: #4B5870; --dg-line: #6D7E98; --dg-box: #FFFFFF; --dg-boxline: #B8C3D3; --dg-accent: #7A560E;
+  --dg-hot: rgba(180, 35, 24, .10); --dg-hotline: #B42318; --dg-warm: rgba(122, 86, 14, .08); --dg-warmline: #9A7A33; --dg-cool: rgba(22, 106, 64, .08); --dg-coolline: #2E8B57; --dg-key: #FFF4DA; --dg-keyline: #7A560E; }
+:root[data-theme="dark"], .sl { --dg-ink: #EEF2F8; --dg-dim: #B4C1D4; --dg-line: #8EA6CC; --dg-box: #172A4B; --dg-boxline: #33507E; --dg-accent: #E0AE4C;
+  --dg-hot: rgba(242, 140, 130, .16); --dg-hotline: #F28C82; --dg-warm: rgba(224, 174, 76, .07); --dg-warmline: #B38A3D; --dg-cool: rgba(87, 201, 144, .08); --dg-coolline: #57C990; --dg-key: #2A3F66; --dg-keyline: #E0AE4C; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dg-ink: #EEF2F8; --dg-dim: #B4C1D4; --dg-line: #8EA6CC; --dg-box: #172A4B; --dg-boxline: #33507E; --dg-accent: #E0AE4C;
+  --dg-hot: rgba(242, 140, 130, .16); --dg-hotline: #F28C82; --dg-warm: rgba(224, 174, 76, .07); --dg-warmline: #B38A3D; --dg-cool: rgba(87, 201, 144, .08); --dg-coolline: #57C990; --dg-key: #2A3F66; --dg-keyline: #E0AE4C; } }
+.dg-figure { margin: 0; }
+.dg-figure figcaption { font-size: .9rem; color: var(--dg-dim); margin-top: 8px; line-height: 1.45; }
+.dg { display: block; width: 100%; height: auto; max-height: 56vh; color: var(--dg-ink); font-family: var(--f-sans, "IBM Plex Sans", sans-serif); }
+.dg-t { fill: var(--dg-ink); font-size: 17px; font-weight: 600; }
+.dg-small { font-size: 15px; }
+.dg-s { fill: var(--dg-dim); font-size: 13.5px; }
+.dg-lane { fill: var(--dg-accent); font-size: 13px; font-weight: 700; letter-spacing: .14em; }
+.dg-box { fill: var(--dg-box); stroke: var(--dg-boxline); stroke-width: 1.5; }
+.dg-key { fill: var(--dg-key); stroke: var(--dg-keyline); }
+.dg-ghost { fill: none; stroke-dasharray: 5 4; }
+.dg-chip { fill: var(--dg-box); stroke: var(--dg-keyline); stroke-width: 1; }
+.dg-line { stroke: var(--dg-line); stroke-width: 2; fill: none; }
+.dg-head { fill: var(--dg-line); }
+.dg-accent { stroke: var(--dg-accent); }
+.dg-dash { stroke-dasharray: 6 5; }
+.dg-faint { opacity: .5; }
+.dg-zone { stroke-width: 2; }
+.dg-hot { fill: var(--dg-hot); stroke: var(--dg-hotline); }
+.dg-warm { fill: var(--dg-warm); stroke: var(--dg-warmline); stroke-dasharray: 8 6; }
+.dg-cool { fill: var(--dg-cool); stroke: var(--dg-coolline); }
+.dg-source { fill: var(--dg-hotline); }
+.dg-cell { fill: var(--dg-box); stroke: var(--dg-boxline); stroke-width: 1.2; }
+.dg-hotcell { fill: var(--dg-hot); stroke: var(--dg-hotline); stroke-width: 2; }
+.dg-countcell { fill: var(--dg-key); stroke: var(--dg-keyline); stroke-width: 2; stroke-dasharray: 4 3; }
+.dg-blank { fill: none; stroke: var(--dg-line); stroke-dasharray: 3 4; }
+/* DIAGRAMS:END */
+
 /* Dr Reef's panel, inside the stage */
 .reef { background: var(--s-kid); color: var(--s-kid-ink); border-radius: 12px; padding: 16px 20px 18px; position: relative; font-size: clamp(.98rem, 1.7cqw, 1.12rem); line-height: 1.6; }
 .reef::before { content: ""; position: absolute; top: -9px; left: 26px; border: 9px solid transparent; border-top: 0; border-bottom-color: var(--s-kid); }
@@ -530,6 +571,7 @@ html.neu .session-deck .thumbs button[aria-current] { box-shadow: var(--press-sm
 .pv-time b { font-family: var(--f-mono); font-size: 1.1rem; color: var(--ink); margin-left: 6px; }
 .pv-next .sl { min-height: 0; padding: 14px; gap: 8px; }
 .pv-next .sl-grid { display: block; }
+.pv-plan { font-size: .82rem; color: var(--ink-2); margin: 0 0 10px; }
 .pv-help { font-size: .82rem; color: var(--ink-2); margin: 0; }
 .inotes { margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .inotes div { border-left: 3px solid var(--brass); padding: 2px 0 2px 10px; }

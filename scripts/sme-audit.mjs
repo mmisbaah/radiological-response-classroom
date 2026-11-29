@@ -67,7 +67,9 @@ function passagesOf(file, { name, kind }, text) {
   }
   // Drop tables of contents, fill-in templates and reference lists: they match everything and explain nothing.
   const noisy = p => /\.{5,}/.test(p.text) || (p.text.match(/\[[^\]]{2,40}\]/g) ?? []).length > 2 || /^(REFERENCES|CONTRIBUTORS|BIBLIOGRAPHY)/i.test(p.text);
-  return out.filter(p => !noisy(p)).map(p => ({ ...p, terms: words(p.text), glossary: name.includes("Glossary") }));
+  // PDF bullet glyphs come through as C1 control or private-use characters.
+  return out.filter(p => !noisy(p)).map(p => ({ ...p, text: p.text.replace(/[\u0080-\u009f\ue000-\uf8ff]/g, "").replace(/\s+/g, " ").trim() }))
+    .map(p => ({ ...p, terms: words(p.text), glossary: name.includes("Glossary") }));
 }
 
 export function loadCorpus(dir = corpusDir) {
@@ -128,7 +130,7 @@ function automatic(text) {
 // ---------- Rows ----------
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
-const slideText = s => [s.t, s.sub, s.big, s.text, s.ask, ...(s.b ?? []), ...(s.c ?? []).flat(), ...(s.s ?? []).flat(),
+const slideText = s => [s.t, s.k === "diagram" ? "[diagram: " + s.g + "] " + s.cap : null, s.sub, s.big, s.text, s.ask, ...(s.b ?? []), ...(s.c ?? []).flat(), ...(s.s ?? []).flat(),
   ...(s.l ? [s.l[0], ...s.l[1]] : []), ...(s.rt ? [s.rt[0], ...s.rt[1]] : []), ...(s.o ?? [])].filter(Boolean).join(" · ");
 
 export const RELATED = { score: 18, matched: 6 };

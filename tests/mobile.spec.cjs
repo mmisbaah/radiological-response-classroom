@@ -173,7 +173,7 @@ test("service worker caches the classroom so it works offline", async ({ page, c
   await page.reload();
   await expect(page.locator(".hero h1")).toBeVisible();
   await page.goto("./#academy/slides/2/5");
-  await expect(page.locator("[data-deck]")).toBeVisible();
+  await expect(page.locator('[data-session-deck="lesson-2"] .sl-sheet')).toBeVisible();
   await page.goto("./#academy/units/slides/4");
   await expect(page.locator("[data-session-deck] .reef-text")).toBeVisible();
   await page.goto("./#academy/search");

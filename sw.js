@@ -5,13 +5,14 @@
 // fresh cache and old ones are removed on activation.
 
 // BUILD:START
-const VERSION = "3cc5c55ca013";
+const VERSION = "9b7124f6ee15";
 const PRECACHE = [
   "./",
   "css/classroom.css",
   "css/fonts.css",
   "data/curriculum.js",
   "data/decks.js",
+  "data/facilitator.js",
   "data/glossary.js",
   "data/lessons.js",
   "data/presentations.js",
@@ -41,6 +42,7 @@ const PRECACHE = [
   "src/app.js",
   "src/course-data.js",
   "src/course.js",
+  "src/diagrams.js",
   "src/dom.js",
   "src/main.js",
   "src/progress-sync.js",
@@ -50,6 +52,7 @@ const PRECACHE = [
   "src/router.js",
   "src/session-decks.js",
   "src/slide-ids.js",
+  "src/speaker-notes.js",
   "src/store.js",
   "src/sync.js",
   "src/theme.js",

@@ -7,3 +7,4 @@ worker/assets.generated.js
 worker/course.generated.js
 .dev.vars
 .iaea-corpus/
+exports/
