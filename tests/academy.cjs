@@ -630,6 +630,52 @@ localStorage.setItem(LEGACY, JSON.stringify({
     assert.throws(() => sheetToReviews(csv.replace(",Approve,", ",Maybe,")), /Approve or Revise/);
   });
 
+  await test("account sync merges with the account, replaces another person's progress and sends saves", async () => {
+    const { mergeAcademy, syncPayload } = await mod("src/progress-sync.js");
+    const merged = mergeAcademy({ progress: { atoms: 4 }, outputs: { a: "old" }, sync: { savedAt: 10 } }, { progress: { atoms: 1, decay: 2 }, outputs: { a: "new", b: "x" }, sync: { savedAt: 20 } });
+    assert.deepEqual(merged.progress, { atoms: 4, decay: 2 });
+    assert.deepEqual(merged.outputs, { a: "new", b: "x" });
+    assert.equal(merged.sync.savedAt, 20);
+    assert.ok(!("prefs" in syncPayload(merged)), "per-device preferences are not synced");
+
+    const sync = await mod("src/sync.js");
+    const slot = document.querySelector("#account-slot");
+    const before = slot.innerHTML;
+    slot.innerHTML = '<div class="who">Test</div><p id="sync-status"></p>';
+    const sent = [];
+    const realFetch = globalThis.fetch;
+    let server = { userId: 42, rev: 1, savedAt: 5, data: { progress: { "radiation-types": 3 }, outputs: { mine: "account" }, sync: { owner: 42, savedAt: 5 } } };
+    globalThis.fetch = async (url, init = {}) => {
+      assert.equal(String(url), "api/progress");
+      if (init.method === "PUT") {
+        const body = JSON.parse(init.body);
+        sent.push(body.data);
+        const data = mergeAcademy(server.data, body.data);
+        server = { ...server, rev: server.rev + 1, data };
+        return { ok: true, status: 200, json: async () => server };
+      }
+      return { ok: true, status: 200, json: async () => server };
+    };
+    try {
+      store.academy.sync.owner = 7; // this browser holds someone else's work
+      store.academy.outputs.someoneElse = "private";
+      assert.equal(await sync.startSync(), true);
+      assert.equal(store.academy.outputs.someoneElse, undefined, "another person's progress is not merged into this account");
+      assert.equal(store.academy.outputs.mine, "account");
+      assert.equal(store.academy.progress["radiation-types"], 3);
+      assert.equal(store.academy.sync.owner, 42);
+      assert.match(document.querySelector("#sync-status").textContent, /someone else/);
+      store.academy.outputs.later = "typed";
+      store.save();
+      await sync.flushSync();
+      assert.equal(sent.at(-1).outputs.later, "typed", "saves are sent to the account");
+      assert.equal(sent.at(-1).sync.owner, 42);
+    } finally {
+      globalThis.fetch = realFetch;
+      slot.innerHTML = before;
+    }
+  });
+
   await test("review rules: drafts apply cleanly and verified pages are counted", async () => {
     const master = JSON.parse(read("data/source-coverage-register.json"));
     const before = review.summarize(master);

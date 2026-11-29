@@ -3,7 +3,7 @@
 // staged dist/ folder.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -41,7 +41,7 @@ class Statement {
 }
 function d1() {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(join(root, "migrations/0001_users.sql"), "utf8"));
+  for (const file of readdirSync(join(root, "migrations")).filter(f => f.endsWith(".sql")).sort()) db.exec(readFileSync(join(root, "migrations", file), "utf8"));
   return { prepare: sql => new Statement(db, sql), raw: db };
 }
 
@@ -54,7 +54,7 @@ const ORIGIN = "https://epr-classroom.mellowpilot.com";
 const SETUP_TOKEN = "setup-" + auth.randomToken(24);
 const env = { DB: d1(), SESSION_SECRET: auth.randomToken(32), SETUP_TOKEN, LOGIN_LIMITER: limiter(10), LOGIN_IP_LIMITER: limiter(60) };
 
-async function call(path, { method = "GET", cookie, form, headers = {}, navigate = method === "GET" } = {}) {
+async function call(path, { method = "GET", cookie, form, headers = {}, navigate = method === "GET", body: rawBody } = {}) {
   const h = new Headers(headers);
   if (cookie) h.set("Cookie", auth.COOKIE + "=" + cookie);
   if (navigate) { h.set("Sec-Fetch-Mode", "navigate"); h.set("Accept", "text/html"); }
@@ -65,7 +65,7 @@ async function call(path, { method = "GET", cookie, form, headers = {}, navigate
   }
   h.delete("noLength");
   h.delete("noOrigin");
-  const response = await worker.fetch(new Request(ORIGIN + path, { method, headers: h, body: form ? new URLSearchParams(form).toString() : undefined }), env);
+  const response = await worker.fetch(new Request(ORIGIN + path, { method, headers: h, body: form ? new URLSearchParams(form).toString() : rawBody }), env);
   const body = response.status === 204 || response.status === 303 ? "" : await response.text();
   const set = response.headers.get("Set-Cookie") ?? "";
   const token = set.match(new RegExp(auth.COOKIE + "=([^;]*)"))?.[1];
@@ -322,6 +322,101 @@ const post = (path, form, cookie, headers) => call(path, { method: "POST", form,
     assert.equal((await post("/admin", { action: "delete", id }, adminToken)).status, 400);
     assert.equal((await post("/admin", { action: "delete", id, confirm: "yes" }, adminToken)).status, 200);
     assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1);
+  });
+
+  console.log("Progress sync and instructor dashboard");
+
+  async function makeUser(username, role = "learner") {
+    const created = await post("/admin", { action: "create", username, display_name: username.toUpperCase(), role }, adminToken);
+    const temp = created.body.match(/<p class="secret">([^<]+)<\/p>/)[1];
+    const first = await post("/login", { username, password: temp }, null, { "CF-Connecting-IP": "192.0.2." + Math.floor(Math.random() * 200) });
+    const saved = await post("/account", { current: temp, password: "a good long password", confirm: "a good long password" }, first.token);
+    return saved.token;
+  }
+  const api = (method, cookie, body, headers = {}) => call("/api/progress", {
+    method, cookie, navigate: false,
+    headers: { ...(body ? { "Content-Type": "application/json", Origin: ORIGIN } : {}), ...headers },
+    body: body ? JSON.stringify(body) : undefined
+  });
+
+  let alice, bob, teacher;
+  await test("a learner's progress is saved to their account and merged across devices", async () => {
+    alice = await makeUser("alice");
+    const empty = JSON.parse((await api("GET", alice)).body);
+    assert.equal(empty.data, null);
+    assert.ok(Number.isInteger(empty.userId));
+    const laptop = { progress: { atoms: 4, decay: 1 }, outputs: { "deck-atoms-what-is-a-nucleus": "0", note1: "old" }, scores: { atoms: 7 }, sync: { savedAt: 1000 } };
+    const first = await api("PUT", alice, { data: laptop });
+    assert.equal(first.status, 200);
+    const phone = { progress: { decay: 3, units: 2 }, outputs: { note1: "newer", "readiness-0": "1" }, sync: { savedAt: 2000 } };
+    const merged = JSON.parse((await api("PUT", alice, { data: phone })).body).data;
+    assert.deepEqual(merged.progress, { atoms: 4, decay: 3, units: 2 }, "furthest stage wins");
+    assert.equal(merged.outputs.note1, "newer", "the more recent copy wins a conflict");
+    assert.equal(merged.outputs["deck-atoms-what-is-a-nucleus"], "0", "keys only one copy has are kept");
+    assert.equal(merged.scores.atoms, 7);
+    assert.equal(merged.sync.owner, empty.userId);
+    const back = JSON.parse((await api("GET", alice)).body);
+    assert.equal(back.rev, 2);
+    assert.deepEqual(back.data.progress, merged.progress);
+  });
+
+  await test("sync refuses other sites, non-JSON, bad data, oversize bodies and temporary passwords", async () => {
+    assert.equal((await api("PUT", alice, { data: {} }, { Origin: "https://evil.example" })).status, 403);
+    assert.equal((await call("/api/progress", { method: "PUT", cookie: alice, navigate: false, headers: { Origin: ORIGIN, "Content-Type": "text/plain" }, body: "{}" })).status, 415);
+    assert.equal((await api("PUT", alice, { nope: 1 })).status, 400);
+    assert.equal((await api("PUT", alice, { data: { notes: { x: "y".repeat(600 * 1024) } } })).status, 413);
+    assert.equal((await api("GET", null)).status, 401);
+    const created = await post("/admin", { action: "create", username: "tempuser", role: "learner" }, adminToken);
+    const temp = created.body.match(/<p class="secret">([^<]+)<\/p>/)[1];
+    const tempLogin = await post("/login", { username: "tempuser", password: temp });
+    assert.equal((await api("GET", tempLogin.token)).status, 401);
+  });
+
+  await test("each learner only ever sees their own progress", async () => {
+    bob = await makeUser("bob");
+    const mine = JSON.parse((await api("GET", bob)).body);
+    assert.equal(mine.data, null, "Bob does not get Alice's data");
+    await api("PUT", bob, { data: { progress: { atoms: 2 }, outputs: { "deck-atoms-what-is-a-nucleus": "2" }, sync: { savedAt: 5 } } });
+    assert.equal(JSON.parse((await api("GET", alice)).body).data.progress.atoms, 4);
+  });
+
+  await test("instructors see the class dashboard and CSV; learners can't", async () => {
+    assert.equal((await call("/instructor", { cookie: alice })).status, 403);
+    assert.equal((await call("/instructor.csv", { cookie: alice })).status, 403);
+    teacher = await makeUser("teacher", "instructor");
+    const page = await call("/instructor", { cookie: teacher });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /Instructor dashboard/);
+    assert.match(page.body, /ALICE/);
+    assert.match(page.body, /Session completion by learner/);
+    assert.match(page.body, /Most-missed quick checks/);
+    assert.ok(!page.body.includes("<script"), "server-rendered, no script");
+    assert.match(page.headers.get("Content-Security-Policy"), /script-src 'self'/);
+    const csv = await call("/instructor.csv", { cookie: teacher, navigate: false });
+    assert.match(csv.headers.get("Content-Disposition"), /attachment/);
+    assert.match(csv.body.split("\r\n")[0], /^Username,Name,Role,Sessions completed/);
+    assert.ok(csv.body.includes("alice,ALICE,learner,1,"), "Alice completed one session");
+    assert.match((await call("/", { cookie: teacher })).body, /href="\/instructor"/);
+  });
+
+  await test("administrators set any of the three roles from the accounts page", async () => {
+    const id = env.DB.raw.prepare("SELECT id FROM users WHERE username = 'bob'").get().id;
+    const res = await post("/admin", { action: "role", id, role: "instructor" }, adminToken);
+    assert.match(res.body, /bob is now an instructor/);
+    assert.equal(env.DB.raw.prepare("SELECT role FROM users WHERE id = ?").get(id).role, "instructor");
+    assert.equal((await post("/admin", { action: "role", id, role: "overlord" }, adminToken)).status, 400);
+    assert.match((await call("/admin", { cookie: adminToken })).body, /<option value="instructor" selected>/);
+  });
+
+  await test("the migration keeps existing accounts and session versions", async () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(readFileSync(join(root, "migrations/0001_users.sql"), "utf8"));
+    db.prepare("INSERT INTO users (username, role, password_hash, password_salt, password_iterations, session_version) VALUES ('old', 'admin', 'h', 's', 1, 7)").run();
+    db.exec(readFileSync(join(root, "migrations/0002_progress_and_instructors.sql"), "utf8"));
+    const row = db.prepare("SELECT id, role, session_version FROM users WHERE username = 'old'").get();
+    assert.deepEqual({ ...row }, { id: 1, role: "admin", session_version: 7 });
+    db.prepare("INSERT INTO users (username, role, password_hash, password_salt, password_iterations) VALUES ('t', 'instructor', 'h', 's', 1)").run();
+    db.prepare("INSERT INTO progress (user_id, data) VALUES (1, '{}')").run();
   });
 
   await test("signing out clears the cookie and the offline copy", async () => {
